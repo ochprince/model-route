@@ -1,7 +1,7 @@
 {
   "name": "@jiangshilong/dsh-client-ui-model-route",
   "description": "ModelRoute 智能模型路由的可视化配置面板（Models 页 provider 卡片扩展区）",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -25,10 +25,10 @@
   },
   "license": "Apache-2.0",
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.0.4"
+    "@deepseek-ai/cordis": "^4.3.0"
   },
   "engines": {
-    "dsh": ">=0.2.0-rc.2 <0.3.0"
+    "dsh": "^0.4.0-rc.1"
   },
   "files": [
     "lib/index.js",

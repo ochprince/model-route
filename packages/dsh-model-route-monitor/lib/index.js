@@ -73,6 +73,36 @@ function boundedInteger(value, fallback, min, max) {
 	return Math.max(min, Math.min(max, Math.floor(number)));
 }
 
+/**
+ * Resolve the `{baseURL, api, apiKeyEnv}` of one provider route from the pi-ai
+ * configuration row. Returns null when the route is not declared there (a
+ * custom adapter), which the CURL renderer reports instead of inventing one.
+ */
+function judgeEndpointOf(editor, provider) {
+	if (provider === "" || typeof editor?.configuration !== "function") return null;
+	let rows;
+	try {
+		rows = editor.configuration();
+	} catch {
+		return null;
+	}
+	const row = (Array.isArray(rows) ? rows : []).find((candidate) =>
+		candidate?.entry?.options?.name === "@deepseek-ai/dsh-llm-pi-ai");
+	if (row === undefined) return null;
+	const config = {
+		...objectOf(row.inherited),
+		...objectOf(row.override),
+		...objectOf(row.entry?.options?.config),
+	};
+	const profile = objectOf(objectOf(config.providers)[provider]);
+	if (Object.keys(profile).length === 0) return null;
+	return {
+		baseURL: cleanString(profile.baseURL) || null,
+		api: cleanString(profile.api) || null,
+		apiKeyEnv: cleanString(profile.apiKeyEnv) || null,
+	};
+}
+
 /** Read the reactive config proxy into plain values. */
 function readConfig(raw) {
 	return {
@@ -203,6 +233,12 @@ function createGatewayReader(ctx, cfg, logger) {
 					family,
 					model: cleanString(router.model) || null,
 					provider: cleanString(router.provider) || null,
+					// The credential reference a copied CURL should interpolate,
+					// so the command matches the family that actually judged.
+					apiKeyEnv: family === "startlux" ? "BAMBOO_API_KEY" : "JEV_API_KEY",
+					// A chat judge runs on a provider route; its endpoint, protocol and
+					// credential reference are needed to write a faithful CURL.
+					endpoint: judgeEndpointOf(editor, cleanString(router.provider)),
 				},
 				log: {
 					enabled: objectOf(config.log).enabled === true,
@@ -836,10 +872,10 @@ function apply(ctx, config) {
 					openError = "profile patch path unavailable";
 				} else {
 					try {
-						const controller = ctx.get("sessionController");
-						if (controller !== undefined && typeof controller.openWorkspacePath === "function"
-							&& controller.canOpenWorkspacePath?.() === true) {
-							await controller.openWorkspacePath({ path }, new AbortController().signal);
+						const desktopFiles = ctx.get("desktopFiles");
+						if (desktopFiles !== undefined && typeof desktopFiles.open === "function"
+							&& typeof desktopFiles.canOpen === "function" && desktopFiles.canOpen() === true) {
+							await desktopFiles.open({ path }, new AbortController().signal);
 							opened = true;
 						} else {
 							openError = "native desktop opener unavailable";

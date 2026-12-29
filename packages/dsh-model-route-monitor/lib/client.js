@@ -102,6 +102,11 @@ window.__ModuleLoader__.load({
 			"judgeMs": "判定耗时",
 			"judgeUnavailable": "这条调用没有逐条判定记录",
 			"judgeTitle": "判定详情",
+			"copyCurl": "复现请求",
+			"copyCurlAction": "复制为 CURL",
+			"copyCurlDone": "已复制；终端里先 export 密钥变量再执行",
+			"copyCurlFailed": "复制失败，请手动选择",
+			"copyCurlUnavailable": "没有记录到这次判定的请求（旧记录或未经过 HTTP 判定）",
 			"dismiss": "关闭提示",
 			"save": "保存单价",
 			"saving": "保存中…",
@@ -127,8 +132,6 @@ window.__ModuleLoader__.load({
 			"recent": "最近判定",
 			"preview": "用户消息",
 			"previewUnavailable": "未记录 preview（网关日志未开启或 previewChars=0）",
-			"callsCount": "调用次数",
-			"tokensLabel": "Token",
 			"noRecentDecisions": "暂无判定记录",
 			"noSessions": "暂无会话",
 			"calls": "{n} 次",
@@ -231,6 +234,11 @@ window.__ModuleLoader__.load({
 			"judgeMs": "Judge time",
 			"judgeUnavailable": "No per-call decision record",
 			"judgeTitle": "Decision details",
+			"copyCurl": "Reproduce",
+			"copyCurlAction": "Copy as CURL",
+			"copyCurlDone": "Copied — export the key variable, then run it",
+			"copyCurlFailed": "Copy failed; select it manually",
+			"copyCurlUnavailable": "No request was recorded for this judgment (older record, or no HTTP judge)",
 			"dismiss": "Dismiss",
 			"save": "Save prices",
 			"saving": "Saving…",
@@ -256,8 +264,6 @@ window.__ModuleLoader__.load({
 			"recent": "Recent decisions",
 			"preview": "User message",
 			"previewUnavailable": "No preview recorded (gateway log disabled or previewChars=0)",
-			"callsCount": "Calls",
-			"tokensLabel": "Tokens",
 			"noRecentDecisions": "No decision records yet",
 			"noSessions": "No sessions yet",
 			"calls": "{n} calls",
@@ -387,6 +393,11 @@ window.__ModuleLoader__.load({
 .tgm-trail-item[data-source="call"]{color:var(--dsw-alias-brand-primary)}
 .tgm-trail-item[data-source="fallback"]{color:var(--dsw-alias-state-danger-primary)}
 .tgm-delegate-row[data-fallback="true"]{opacity:.75}
+.tgm-copy-row{align-items:center;margin-top:2px}
+.tgm-copy{font:inherit;font-size:11px;line-height:18px;padding:0 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer}
+.tgm-copy:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 8%,transparent)}
+.tgm-copy-note{margin-left:8px;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.tgm-copy-note[data-tone="bad"]{color:var(--dsw-alias-state-danger-primary)}
 .tgm-call-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .tgm-call-meta{font-family:var(--tgm-mono);font-size:10.5px;line-height:16px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tgm-route-confidence{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px;min-width:46px;text-align:right}
@@ -536,6 +547,47 @@ window.__ModuleLoader__.load({
 						"data-source": judgment.source ?? "unknown",
 					}, parts.join(" · "));
 				})));
+		}
+
+		/**
+		 * "Reproduce this judgment": copies the CURL of the request the judge
+		 * actually received. The command interpolates the credential from its
+		 * environment variable, so nothing secret reaches the clipboard.
+		 */
+		function CopyCurl({ curl, t }) {
+			const [state, setState] = React.useState(null);
+			if (curl === null) {
+				return h("div", { className: "tgm-judge-row tgm-copy-row" },
+					h("span", { className: "tgm-judge-key" }, t("copyCurl")),
+					h("span", { className: "tgm-judge-value tgm-copy-note" }, t("copyCurlUnavailable")));
+			}
+			const copy = async () => {
+				setState(null);
+				try {
+					if (navigator?.clipboard?.writeText) {
+						await navigator.clipboard.writeText(curl);
+					} else {
+						const area = document.createElement("textarea");
+						area.value = curl;
+						area.setAttribute("readonly", "");
+						area.style.position = "fixed";
+						area.style.opacity = "0";
+						document.body.appendChild(area);
+						area.select();
+						if (!document.execCommand("copy")) throw new Error("copy rejected");
+						document.body.removeChild(area);
+					}
+					setState("ok");
+				} catch {
+					setState("bad");
+				}
+			};
+			return h("div", { className: "tgm-judge-row tgm-copy-row" },
+				h("span", { className: "tgm-judge-key" }, t("copyCurl")),
+				h("span", { className: "tgm-judge-value" },
+					h("button", { type: "button", className: "tgm-copy", onClick: copy }, t("copyCurlAction")),
+					state === "ok" ? h("span", { className: "tgm-copy-note" }, t("copyCurlDone")) : null,
+					state === "bad" ? h("span", { className: "tgm-copy-note", "data-tone": "bad" }, t("copyCurlFailed")) : null));
 		}
 
 		/** Delegation-time judgments (route_tier), each with the task it judged. */
@@ -802,7 +854,7 @@ window.__ModuleLoader__.load({
 			const [open, setOpen] = React.useState(false);
 			const model = row.model ? `${row.provider ? `${row.provider}/` : ""}${row.model}` : (row.requestedModel || t("noModel"));
 			const preview = typeof row.preview === "string" && row.preview.trim() !== "" ? row.preview.trim() : t("previewUnavailable");
-			const meta = `${clock(row.lastAt || row.at)} · ${t("calls", { n: row.requests ?? 1 })}${model ? ` · ${model}` : ""}`;
+			const meta = `${clock(row.lastAt || row.at)}${model ? ` · ${model}` : ""}`;
 			const judge = row.judge;
 			const confidence = judge && judge.source !== "fallback" ? judge.confidence : null;
 			// Confidence belongs to the tier the judge chose. After a deterministic
@@ -835,9 +887,6 @@ window.__ModuleLoader__.load({
 			if (row.boundary) details.push([t("judgeBoundary"), boundaryLabel(row.boundary, t) ?? row.boundary]);
 			if (Number.isFinite(row.rejudges) && row.rejudges > 0) details.push([t("judgeRejudges"), String(row.rejudges)]);
 			if (row.perCall === true) details.push([t("judgePerCall"), "✓"]);
-			details.push([t("callsCount"), String(row.requests ?? 1)]);
-			if (row.usage) details.push([t("tokensLabel"), `↑${compact(row.usage.inputTokens)} ↓${compact(row.usage.outputTokens)} ⚡${compact(row.usage.cacheReadTokens)}`]);
-			details.push([t("cost"), row.cost === null ? "—" : money(row.cost, currency)]);
 			return h("div", {
 				className: "tgm-call-wrap",
 				"data-judge": judge ? "true" : "false",
@@ -869,7 +918,8 @@ window.__ModuleLoader__.load({
 				details.map(([label, value]) => h("div", { className: "tgm-judge-row", key: label },
 					h("span", { className: "tgm-judge-key" }, label),
 					h("span", { className: "tgm-judge-value" }, value))),
-				h(JudgmentTrail, { judgments: row.judgments, t })) : null);
+				h(JudgmentTrail, { judgments: row.judgments, t }),
+				h(CopyCurl, { curl: judge?.curl ?? null, t })) : null);
 		}
 		//#endregion
 

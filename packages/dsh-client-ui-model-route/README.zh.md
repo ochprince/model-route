@@ -45,12 +45,6 @@
 - 候选取自 harness 的模型目录。写在 YAML 里但不在目录中的模型仍会显示，但无法从下拉里选。
 - 测试按钮需要判定端点可达。
 
-## 开发
-
-```bash
-node test/bundle.test.mjs
-```
-
 ## 许可证
 
 Apache-2.0，见 [LICENSE](../../LICENSE)。

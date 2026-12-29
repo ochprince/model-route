@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import {
 	aggregateRecords,
+	curlForJudge,
 	buildRecentDelegations,
 	buildRecentRoutes,
 	buildTierMap,
@@ -382,6 +383,50 @@ await check("delegation judgments never explain an ordinary model call", () => {
 	];
 	const records = [{ at: 900, sessionId: null, tier: "haiku", model: "glm-5.3-flash", usage: usage(10, 10, 0, 0), ms: 10, finish: "ok" }];
 	assert.equal(buildRecentRoutes(records, decisions, {}, {}, 0, 24).length, 0);
+});
+
+await check("a stored judge request renders as a replayable CURL", () => {
+	const request = {
+		url: "https://api.typesafe.ai/v1/systemone",
+		headers: { "content-type": "application/json", "user-agent": "deepseek-harness/0.2.0" },
+		body: { model: "jev-latest", state: { latest_user: "it's failing" } },
+		proxy: "http://127.0.0.1:7897",
+	};
+	const curl = curlForJudge(request);
+	assert.match(curl, /^curl -sS -X POST 'https:\/\/api\.typesafe\.ai\/v1\/systemone'/);
+	assert.match(curl, /-H 'content-type: application\/json'/);
+	assert.match(curl, /-H 'authorization: Bearer \$JEV_API_KEY'/, "the credential stays a reference");
+	assert.equal(curl.includes("Bearer sk-"), false, "no secret is embedded");
+	assert.match(curl, /-x 'http:\/\/127\.0\.0\.1:7897'/);
+	// A single quote inside the body must survive shell quoting.
+	assert.match(curl, /it'\\''s failing/);
+});
+
+await check("a chat-judged decision has no replayable request", () => {
+	assert.equal(curlForJudge(null), null);
+	assert.equal(curlForJudge({}), null);
+	assert.equal(curlForJudge({ url: "" }), null);
+});
+
+await check("a chat judge renders a streaming CURL for its provider protocol", () => {
+	const request = { kind: "provider", provider: "aiapi", model: "glm-5.3-flash", system: "judge", user: '{"latest_user":"x"}', temperature: 0, maxTokens: 512, stream: true };
+	const openai = curlForJudge(request, { provider: { baseURL: "https://a.example/v1", api: "openai-completions", apiKeyEnv: "AIAPI_API_KEY" } });
+	assert.match(openai, /\/v1\/chat\/completions'/);
+	assert.match(openai, /"stream":true/);
+	assert.match(openai, /"stream_options":\{"include_usage":true\}/);
+	assert.match(openai, /Bearer \$AIAPI_API_KEY/);
+	assert.match(openai, /^curl -sS -N -X POST/);
+
+	const anthropic = curlForJudge(request, { provider: { baseURL: "https://api.anthropic.com", api: "anthropic-messages" } });
+	assert.match(anthropic, /\/v1\/messages'/);
+	assert.match(anthropic, /x-api-key: \$JEV_API_KEY/);
+	assert.match(anthropic, /anthropic-version: 2023-06-01/);
+	assert.match(anthropic, /"system":"judge"/, "anthropic takes the system prompt as a field");
+	assert.equal(/"messages":\[\{"role":"system"/.test(anthropic), false, "no system role in the messages array");
+
+	// An unresolved route still yields a usable command with a placeholder.
+	const placeholder = curlForJudge(request, {});
+	assert.match(placeholder, /\$PROVIDER_BASE_URL/);
 });
 
 console.log(`monitor model: ${passed} passed, ${failed} failed`);

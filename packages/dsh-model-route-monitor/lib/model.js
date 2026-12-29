@@ -606,6 +606,12 @@ export function judgeFromDecision(decision, judge) {
 		decisionAt: decision.at ?? null,
 		judgeModel: judge?.model ?? null,
 		judgeFamily: judge?.family ?? null,
+		// Present only for structured judges: it is what makes "reproduce this
+		// judgment" an honest promise rather than a reconstruction.
+		curl: curlForJudge(decision.judgeRequest, {
+			apiKeyEnv: judge?.endpoint?.apiKeyEnv ?? judge?.apiKeyEnv ?? "JEV_API_KEY",
+			provider: judge?.endpoint ?? undefined,
+		}),
 	};
 }
 
@@ -780,3 +786,72 @@ export function buildRecentDelegations(decisions, since, limit) {
 
 
 //#endregion
+
+
+/** Endpoint path for one pi-ai protocol, appended to the provider base URL. */
+function providerEndpoint(baseURL, api) {
+	const base = String(baseURL ?? "").replace(/\/+$/, "");
+	if (!base) return null;
+	if (api === "openai-responses") return `${base}/responses`;
+	if (api === "anthropic-messages") return /\/v\d+$/.test(base) ? `${base}/messages` : `${base}/v1/messages`;
+	return `${base}/chat/completions`;
+}
+
+/**
+ * A streaming CURL that reproduces a chat-judged turn on its provider route.
+ *
+ * The body mirrors what the pi-ai adapter sends (stream:true, usage in the
+ * stream, the same temperature and output cap); the endpoint, protocol and
+ * credential reference come from that provider's configuration, so the command
+ * is faithful rather than approximate. When the route cannot be resolved, the
+ * command still shows the request with a placeholder base URL.
+ */
+function curlForProviderJudge(request, { provider, apiKeyEnv = "JEV_API_KEY" } = {}) {
+	const api = provider?.api ?? "openai-completions";
+	const url = providerEndpoint(provider?.baseURL, api) ?? "$PROVIDER_BASE_URL";
+	const quote = (value) => `'${String(value).split("'").join("'\''")}'`;
+	const messages = [
+		{ role: "system", content: request.system ?? "" },
+		{ role: "user", content: request.user ?? "" },
+	];
+	const body = api === "anthropic-messages"
+		? { model: request.model, max_tokens: request.maxTokens ?? 512, stream: true, system: request.system ?? "", messages: [{ role: "user", content: request.user ?? "" }] }
+		: api === "openai-responses"
+			? { model: request.model, input: messages, max_output_tokens: request.maxTokens ?? 512, stream: true }
+			: { model: request.model, messages, stream: true, stream_options: { include_usage: true }, max_tokens: request.maxTokens ?? 512 };
+	if (api !== "anthropic-messages" && request.temperature !== undefined) body.temperature = request.temperature;
+	const lines = [`curl -sS -N -X POST ${quote(url)}`, `  -H 'content-type: application/json'`];
+	if (api === "anthropic-messages") {
+		lines.push(`  -H ${quote(`x-api-key: $${apiKeyEnv}`)}`, `  -H 'anthropic-version: 2023-06-01'`);
+	} else {
+		lines.push(`  -H ${quote(`authorization: Bearer $${apiKeyEnv}`)}`);
+	}
+	lines.push(`  --data-raw ${quote(JSON.stringify(body))}`);
+	return lines.join(" \\\n");
+}
+
+/**
+ * Render one stored judge request as a self-contained CURL command.
+ *
+ * The credential is referenced through its environment variable instead of
+ * being embedded: the point is to reproduce a judgment from another console,
+ * not to put a live key on the clipboard.
+ *
+ * @param request - `{url, headers, body, proxy}` as recorded by the gateway.
+ * @param options - `apiKeyEnv` names the environment variable to interpolate.
+ * @returns the command, or null when the decision has no structured request.
+ */
+export function curlForJudge(request, { apiKeyEnv = "JEV_API_KEY", provider } = {}) {
+	if (request === null || typeof request !== "object") return null;
+	if (request.kind === "provider") return curlForProviderJudge(request, { provider, apiKeyEnv: provider?.apiKeyEnv ?? apiKeyEnv });
+	if (typeof request.url !== "string" || request.url === "") return null;
+	const quote = (value) => `'${String(value).split("'").join("'\\''")}'`;
+	const lines = [`curl -sS -X POST ${quote(request.url)}`];
+	for (const [name, value] of Object.entries(request.headers ?? {})) {
+		lines.push(`  -H ${quote(`${name}: ${value}`)}`);
+	}
+	lines.push(`  -H ${quote(`authorization: Bearer $${apiKeyEnv}`)}`);
+	if (typeof request.proxy === "string" && request.proxy !== "") lines.push(`  -x ${quote(request.proxy)}`);
+	lines.push(`  --data-raw ${quote(JSON.stringify(request.body ?? {}))}`);
+	return lines.join(" \\\n");
+}

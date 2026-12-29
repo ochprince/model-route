@@ -29,7 +29,7 @@
 import http from "node:http";
 import https from "node:https";
 import tls from "node:tls";
-import { contentText, isTurnStartUser, lastTurnUserIndex, squeeze } from "./util.js";
+import { contentText, isTurnStartUser, lastTurnUserIndex, plainText, squeeze } from "./util.js";
 
 /** Judge families that speak a structured decision API. */
 export const DECISION_KINDS = ["jev", "startlux"];
@@ -54,6 +54,25 @@ export class JudgeError extends Error {
 	}
 }
 
+/**
+ * The judging discipline, shared by both wire formats.
+ *
+ * A structured decision endpoint receives questions, not a system prompt, so
+ * these rules must travel inside `questions.tier.instructions`; a chat-style
+ * judge receives them as its system message. One source keeps the two from
+ * drifting apart.
+ */
+export const JUDGE_RULES = [
+	"Difficulty belongs to the request, not to the conversation: the amount of prior context, the number of earlier turns, and the tier used before make this request neither harder nor easier.",
+	"Resolve the request before judging it. It may refer to work, objects or intentions established earlier; judge the work it actually asks for, not the length of its wording.",
+	"Both directions are valid answers. Choosing a cheaper tier than the previous turn is correct when the required capability is lower; keeping a tier for continuity is wrong.",
+	"Escalate above previous_tier only when the context shows an earlier attempt at this request did not achieve its goal — whether the user states it or the conversation otherwise makes it evident. Continuing earlier work is not by itself such evidence.",
+	"Do not round uncertain cases upward. If the request genuinely cannot be classified, lower the confidence instead of choosing a stronger tier.",
+];
+
+/** The one-line decision statement both formats open with. */
+const DECISION_LINE = "Estimate the capability required to COMPLETE the request, then choose the cheapest tier whose capability meets it.";
+
 /** The default judge system prompt. Abstract principles, no enumerated scenarios. */
 export function defaultJudgePrompt() {
 	return [
@@ -61,13 +80,11 @@ export function defaultJudgePrompt() {
 		"",
 		"## Input",
 		"- `latest_user`: the request to serve.",
-		"- `prior_user_turns`: earlier user messages, oldest first. Context for understanding what the request refers to.",
-		"- `previous_tier`: the tier that served the previous turn, or null.",
+		"- `previous_exchanges`: the preceding user turns, oldest first. Each holds `user` and the beginning of the answer it received (`assistant`; `assistant_truncated` says whether it was cut short).",
+		"- `previous_tier`: the tier that served the most recent of those turns, or null. It is the tier the escalation rule refers to.",
 		"",
 		"## The decision",
-		"Estimate the capability required to COMPLETE the request, then choose the cheapest tier whose capability meets it.",
-		"",
-		"Resolve the request before judging it. A request can be short in wording while referring to work, objects, or intentions established earlier; judge the work it actually asks for, not the length of its wording. Equally, a short request that stands on its own is judged on its own.",
+		DECISION_LINE,
 		"",
 		"## What raises the required capability",
 		"- The extent of the work cannot be known in advance and must be discovered while doing it.",
@@ -84,12 +101,7 @@ export function defaultJudgePrompt() {
 		"- The request states its own preference for speed or economy.",
 		"",
 		"## Judging discipline",
-		"- Difficulty belongs to the request, not to the conversation. The amount of prior context, the number of earlier turns, and the tier used before do not make this request harder or easier. A long session does not enlarge a small request; a brief session does not shrink a large one.",
-		"- Both directions are expected answers. Choosing a cheaper tier than the previous turn is correct whenever the required capability is lower, and preserving a tier for continuity is wrong. Choosing a more capable tier is correct whenever the required capability is higher.",
-		"- `previous_tier` is a record, not a prior. Consult it only for the escalation rule below.",
-		"- Escalate above `previous_tier` when the context shows an earlier attempt at this request did not achieve its goal — whether the user states it or the conversation otherwise makes it evident. Continuing earlier work is not by itself such evidence.",
-		"- Do not round uncertain cases upward. If the request genuinely cannot be classified, lower your confidence instead of choosing a stronger tier.",
-		"- Confidence is your confidence in the chosen tier after this reasoning; probabilities describe the distribution over the three tiers.",
+		...JUDGE_RULES.map((rule) => `- ${rule}`),
 		"",
 		"## Tiers",
 		`- "haiku": ${TIER_CRITERIA.haiku}`,
@@ -104,42 +116,72 @@ export function defaultJudgePrompt() {
 /**
  * Build the judge view of one request.
  *
- * Only what the decision needs is sent: the request itself, the earlier user
- * messages that give it meaning, and the tier that served the previous turn.
- * Assistant output, tool traffic, the agent's system prompt, and any derived
- * flags are deliberately absent — each of them competes with the request for
- * the judge's attention without informing how hard the request is.
+ * The view is the conversation itself, reduced to what a difficulty judgment
+ * needs:
+ *
+ * - `latest_user` — the request being judged;
+ * - `previous_exchanges` — the preceding user turns, oldest first, each paired
+ *   with the opening of the answer it received and the tier that served it;
+ * - `history_partial` — whether anything was dropped to fit the budget.
+ *
+ * Pairing is structural, not cosmetic: the same user text and the same answer
+ * belong to one unit, so an answer can never be read as the reply to a different
+ * prompt. It costs no extra volume — one answer head is 200 characters at most,
+ * regardless of how many exchanges are kept.
+ *
+ * Excluded on purpose: assistant turns beyond those heads, tool input and
+ * output, the agent system prompt, and every derived flag.
  *
  * @returns {{system: string, user: string, state: object}}
  */
-export function buildJudgePayload(options, { maxRequestChars = 12000, messagePreviewChars = 600, priorUserTurns = 3 } = {}, routing = {}) {
+export function buildJudgePayload(options, { maxRequestChars = 12000, messagePreviewChars = 600, assistantPreviewChars = 200, exchanges = 3 } = {}, routing = {}) {
 	const messages = Array.isArray(options.messages) ? options.messages : [];
 	const cut = lastTurnUserIndex(messages);
 	const latestUser = cut >= 0 ? contentText(messages[cut]?.content).slice(0, 6000) : "";
 
-	// Earlier user turns only: they resolve what the request refers to. Walk
-	// backwards so the nearest turns survive the budget.
-	const prior = [];
-	let dropped = 0;
-	for (let index = cut - 1; index >= 0; index -= 1) {
-		if (!isTurnStartUser(messages[index])) continue;
-		const text = squeeze(contentText(messages[index]?.content)).slice(0, messagePreviewChars);
-		if (text === "") continue;
-		if (prior.length < priorUserTurns) prior.unshift(text);
-		else dropped += 1;
+	// Collect the preceding user turns newest-first, each with the LAST answer it
+	// received. An exchange ends where the next user turn begins, so one turn's
+	// answer can never be borrowed by another.
+	const collected = [];
+	let cursor = cut - 1;
+	let boundary = cut;
+	while (cursor >= 0 && collected.length < Math.max(1, exchanges)) {
+		if (!isTurnStartUser(messages[cursor])) {
+			cursor -= 1;
+			continue;
+		}
+		const user = squeeze(contentText(messages[cursor]?.content)).slice(0, messagePreviewChars);
+		if (user === "") {
+			cursor -= 1;
+			continue;
+		}
+		let assistant = null;
+		let assistantTruncated = false;
+		for (let scan = cursor + 1; scan < boundary; scan += 1) {
+			if (messages[scan]?.role !== "assistant") continue;
+			const text = squeeze(plainText(messages[scan]?.content));
+			if (text === "") continue;
+			assistant = text.slice(0, Math.max(0, assistantPreviewChars));
+			assistantTruncated = text.length > assistant.length;
+		}
+		collected.push({ user, assistant, assistant_truncated: assistantTruncated });
+		boundary = cursor;
+		cursor -= 1;
 	}
+	collected.reverse();
 
-	// Trim the oldest prior turns until the body fits; the request itself is
-	// never trimmed below its own cap, because it is the unit of judgment.
-	let body = { latest_user: latestUser, prior_user_turns: prior, previous_tier: routing?.previousTier ?? null };
-	let serialized = JSON.stringify(body);
-	let trimmed = 0;
-	while (serialized.length > maxRequestChars && body.prior_user_turns.length > 0) {
-		body = { ...body, prior_user_turns: body.prior_user_turns.slice(1) };
-		trimmed += 1;
-		serialized = JSON.stringify(body);
+	let body = {
+		latest_user: latestUser,
+		previous_exchanges: collected,
+		previous_tier: routing?.previousTier ?? null,
+		history_partial: false,
+	};
+
+	// The request is never trimmed; context gives way first, oldest exchange
+	// first, and the fact that something was dropped is reported.
+	while (JSON.stringify(body).length > maxRequestChars && body.previous_exchanges.length > 0) {
+		body = { ...body, previous_exchanges: body.previous_exchanges.slice(1), history_partial: true };
 	}
-	body.history_partial = dropped > 0 || trimmed > 0;
 
 	return {
 		system: defaultJudgePrompt(),
@@ -268,12 +310,23 @@ export function endpointUrl(kind, baseURL) {
 	throw new JudgeError(`judge kind "${kind}" is not supported; expected one of ${DECISION_KINDS.join(", ")}`, "INVALID_CONFIG");
 }
 
-/** The one `choice` question both structured families ask, named `tier`. */
+/**
+ * The one `choice` question both structured families ask, named `tier`.
+ *
+ * A decision endpoint has no system message, so the discipline that would
+ * otherwise be a prompt must be carried here: `instructions` is the only place
+ * a structured judge reads its rules. Keep it identical to the chat prompt's
+ * rules (JUDGE_RULES) so one wording serves both formats.
+ */
 function tierQuestion() {
 	return {
 		tier: {
 			type: "choice",
-			instructions: "根据这段对话，应由哪个档位的模型处理？选择成本最低但仍能完成的档位。",
+			instructions: [
+				DECISION_LINE,
+				"",
+				...JUDGE_RULES.map((rule) => `- ${rule}`),
+			].join("\n"),
 			criteria: { ...TIER_CRITERIA },
 		},
 	};
@@ -559,16 +612,29 @@ async function postJson({ url, headers, body, timeoutMs, signal, fetchImpl, prox
  * think-mode overrides. `attribution` carries the harness attribution headers;
  * `signal` combines the caller's abort with the timeout.
  */
+/**
+ * The exact request a structured judge receives, without the credential.
+ * Serving both the call and the "reproduce this judgment" copy action from one
+ * builder is what keeps a copied CURL identical to what was really sent.
+ */
+export function buildDecisionRequest({ kind = "jev", baseURL, model, state, decision = {}, attribution = {}, proxy = "" }) {
+	return {
+		url: endpointUrl(kind, baseURL),
+		headers: { "content-type": "application/json", ...attribution },
+		body: kind === "jev"
+			? buildSystemOneBody({ model, state })
+			: buildDecisionBody({ model, state, ...decision }),
+		proxy: proxy || "",
+	};
+}
+
 export async function callDecisionEndpoint({ kind = "jev", baseURL, apiKey, model, timeoutMs, signal, state, decision = {}, attribution = {}, fetchImpl = fetch, proxy = "" }) {
-	const url = endpointUrl(kind, baseURL);
-	const headers = { "content-type": "application/json", ...attribution };
-	if (apiKey) headers.authorization = `Bearer ${apiKey}`;
-	const body = kind === "jev"
-		? buildSystemOneBody({ model, state })
-		: buildDecisionBody({ model, state, ...decision });
-	const json = await postJson({ url, headers, body, timeoutMs, signal, fetchImpl, proxy });
+	const request = buildDecisionRequest({ kind, baseURL, model, state, decision, attribution, proxy });
+	const headers = apiKey ? { ...request.headers, authorization: `Bearer ${apiKey}` } : request.headers;
+	const json = await postJson({ url: request.url, headers, body: request.body, timeoutMs, signal, fetchImpl, proxy });
 	return readDecisionReply(json, { kind, noneThreshold: decision.noneThreshold });
 }
+
 
 /**
  * Call a judge served through a registered provider route (nested llm stream).

@@ -204,6 +204,24 @@ export function lastTurnUserIndex(messages) {
 	return -1;
 }
 
+/**
+ * Text the model actually said, ignoring everything that is not prose.
+ *
+ * Used where only the assistant's own words matter: tool calls, tool results,
+ * attachments and file markers are traffic, not a statement the user reacts to.
+ */
+export function plainText(content) {
+	if (content === null || content === undefined) return "";
+	if (typeof content === "string") return content;
+	if (!Array.isArray(content)) return "";
+	const parts = [];
+	for (const block of content) {
+		if (!block || typeof block !== "object") continue;
+		if (block.type === "text" && typeof block.text === "string") parts.push(block.text);
+	}
+	return parts.join(" ");
+}
+
 /** Collapse whitespace to keep judge payloads compact. */
 export function squeeze(text) {
 	return String(text ?? "").replace(/\s+/g, " ").trim();

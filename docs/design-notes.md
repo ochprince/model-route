@@ -49,8 +49,15 @@ the payload was roughly 2% user text and 72% assistant text, because assistant r
 longer than user messages and both were capped at the same length.
 
 **Decision.** Send only what the decision needs: the request, the earlier user messages, and
-the previous tier. Assistant output, tool traffic, the agent system prompt, and derived flags
-were removed.
+the previous tier. Full assistant turns, tool traffic, the agent system prompt, and derived
+flags were removed.
+
+**Exception: paired exchanges.** Removing assistant content entirely leaves follow-ups like
+"put it back" without a referent, so the preceding user turns are kept as pairs: the user
+message plus the opening of the answer it received (200 characters, truncated and flagged).
+A flat "user list plus one answer" would save the same characters but lose ownership — the
+answer could be read as the reply to a different prompt. Pairing costs no volume: the answer
+cap is per turn, so the cost does not grow with the number of exchanges kept.
 
 **Caveat.** The percentages describe that one payload shape; they are not a property of all
 sessions.

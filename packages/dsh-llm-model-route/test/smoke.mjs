@@ -3,6 +3,7 @@
  * Run: node test/smoke.mjs
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import http from "node:http";
 import {
 	candidatesForTier,
@@ -301,27 +302,90 @@ await check("a judge failure falls straight to the fallback tier", async () => {
 	assert.equal(capped.tier, "haiku");
 });
 
-await check("the judge payload carries only the request and prior user turns", async () => {
+await check("the judge payload is the conversation as paired exchanges", async () => {
 	const messages = [
 		{ role: "user", content: [{ type: "text", text: "第一个请求" }] },
 		{ role: "assistant", content: [{ type: "text", text: "助手的长篇回答".repeat(200) }] },
 		{ role: "tool", content: [{ type: "tool-result", text: "工具输出".repeat(200) }] },
 		{ role: "user", content: [{ type: "text", text: "第二个请求" }] },
 		{ role: "assistant", content: [{ type: "text", text: "又一段回答" }] },
+		{ role: "user", content: [{ type: "text", text: "第三个请求" }] },
+		{ role: "assistant", content: [{ type: "text", text: "第三段回答" }] },
 		{ role: "user", content: [{ type: "text", text: "最新请求" }] },
 	];
 	const payload = buildJudgePayload({ provider: "model-route", model: "auto", messages, system: "系统提示词".repeat(500), tools: [{}, {}] }, {}, { previousTier: "sonnet" });
 	const state = JSON.parse(payload.user);
 	assert.deepEqual(state, {
 		latest_user: "最新请求",
-		prior_user_turns: ["第一个请求", "第二个请求"],
+		previous_exchanges: [
+			{ user: "第一个请求", assistant: "助手的长篇回答".repeat(200).slice(0, 200), assistant_truncated: true },
+			{ user: "第二个请求", assistant: "又一段回答", assistant_truncated: false },
+			{ user: "第三个请求", assistant: "第三段回答", assistant_truncated: false },
+		],
 		previous_tier: "sonnet",
 		history_partial: false,
 	});
-	assert.equal(payload.user.includes("助手的长篇回答"), false, "assistant text is absent");
+	// Every user turn keeps its own answer: no answer is borrowed by another turn.
+	assert.equal(state.previous_exchanges[1].assistant, "又一段回答");
+	assert.equal(state.previous_exchanges[2].assistant, "第三段回答");
 	assert.equal(payload.user.includes("工具输出"), false, "tool traffic is absent");
 	assert.equal(payload.user.includes("系统提示词"), false, "the agent system prompt is absent");
 	assert.equal("repetition" in state, false, "no regex-derived block");
+});
+
+await check("an exchange answer is capped and flagged when cut", async () => {
+	const longAnswer = "答".repeat(2000);
+	const messages = [
+		{ role: "user", content: [{ type: "text", text: "改一下 parser" }] },
+		{ role: "assistant", content: [{ type: "text", text: longAnswer }] },
+		{ role: "user", content: [{ type: "text", text: "把它改回去" }] },
+	];
+	const state = JSON.parse(buildJudgePayload({ provider: "model-route", model: "auto", messages }, { assistantPreviewChars: 120, exchanges: 1 }).user);
+	assert.equal(state.previous_exchanges.length, 1);
+	assert.equal(state.previous_exchanges[0].user, "改一下 parser");
+	assert.equal(state.previous_exchanges[0].assistant.length, 120);
+	assert.equal(state.previous_exchanges[0].assistant_truncated, true);
+
+	const shortState = JSON.parse(buildJudgePayload({ provider: "model-route", model: "auto", messages: [
+		{ role: "user", content: [{ type: "text", text: "改一下 parser" }] },
+		{ role: "assistant", content: [{ type: "text", text: "已改好" }] },
+		{ role: "user", content: [{ type: "text", text: "把它改回去" }] },
+	], }, { exchanges: 1 }).user);
+	assert.equal(shortState.previous_exchanges[0].assistant, "已改好");
+	assert.equal(shortState.previous_exchanges[0].assistant_truncated, false);
+
+	// A first request has no exchange, proven by the empty list rather than a
+	// missing key.
+	const first = JSON.parse(buildJudgePayload({ provider: "model-route", model: "auto", messages: [{ role: "user", content: [{ type: "text", text: "第一个请求" }] }] }).user);
+	assert.deepEqual(first.previous_exchanges, []);
+});
+
+await check("the exchange keeps the last answer of its turn, not a mid-loop thought", async () => {
+	const messages = [
+		{ role: "user", content: [{ type: "text", text: "修一下 parser" }] },
+		{ role: "assistant", content: [{ type: "text", text: "我先看看" }] },
+		{ role: "tool", content: [{ type: "tool-result", text: "ok" }] },
+		{ role: "assistant", content: [{ type: "text", text: "改好了，解析顺序已修正" }] },
+		{ role: "user", content: [{ type: "text", text: "再确认一遍" }] },
+	];
+	const state = JSON.parse(buildJudgePayload({ provider: "model-route", model: "auto", messages }, { exchanges: 1 }).user);
+	assert.equal(state.previous_exchanges[0].user, "修一下 parser");
+	assert.equal(state.previous_exchanges[0].assistant, "改好了，解析顺序已修正");
+});
+
+await check("a structured question carries the same rules as the chat prompt", async () => {
+	const { buildSystemOneBody, JUDGE_RULES } = await import("../lib/jev.js");
+	const body = buildSystemOneBody({ model: "jev-latest", state: { latest_user: "x" } });
+	const question = body.questions.tier;
+	assert.equal(question.type, "choice");
+	for (const rule of JUDGE_RULES) {
+		assert.equal(question.instructions.includes(rule), true, `instructions carry: ${rule.slice(0, 40)}`);
+	}
+	assert.equal(Object.keys(question.criteria).sort().join(","), "haiku,opus,sonnet");
+	assert.equal(question.criteria.haiku.length > 40, true, "criteria are band definitions, not labels");
+	// The wire envelope matches the reference implementation: model + state + questions.
+	assert.deepEqual(Object.keys(body).sort(), ["model", "questions", "state"]);
+	assert.deepEqual(Object.keys(body.state), ["latest_user"]);
 });
 
 await check("the judge prompt states principles, not scenarios", async () => {
@@ -330,12 +394,28 @@ await check("the judge prompt states principles, not scenarios", async () => {
 	for (const principle of [
 		"Difficulty belongs to the request, not to the conversation",
 		"Choosing a cheaper tier than the previous turn is correct",
-		"Escalate above `previous_tier`",
+		"Escalate above previous_tier",
 		"Do not round uncertain cases upward",
 	]) assert.equal(prompt.includes(principle), true, principle);
 	// No enumerated scenarios that would box the judge in.
 	assert.equal(/按钮|界面|页面|button|panel|refresh/i.test(prompt), false, "prompt names no concrete UI objects");
 	assert.equal(state.previous_tier, null);
+});
+
+await check("the prompt docs quote the live prompt verbatim", async () => {
+	const { fileURLToPath } = await import("node:url");
+	const { join, dirname } = await import("node:path");
+	const here = dirname(fileURLToPath(import.meta.url));
+	const live = buildJudgePayload(req(), {}, {}).system;
+	for (const doc of ["judge-prompt.md", "judge-prompt.zh.md"]) {
+		const path = join(here, "..", "..", "..", "docs", doc);
+		if (!fs.existsSync(path)) continue; // docs are not shipped with the package
+		const text = fs.readFileSync(path, "utf8");
+		const start = text.indexOf("```text\n");
+		const end = text.indexOf("\n```", start + 8);
+		assert.ok(start >= 0 && end > start, `${doc} has a fenced prompt`);
+		assert.equal(text.slice(start + 8, end), live, `${doc} matches defaultJudgePrompt()`);
+	}
 });
 
 await check("ambient user-role injections do not start a new turn", async () => {
@@ -384,7 +464,7 @@ await check("candidates keep declared failover order", async () => {
 	assert.deepEqual(candidatesForTier(CFG, "missing"), []);
 });
 
-await check("a follow-up survives without tool traffic in the payload", async () => {
+await check("a follow-up keeps its exchange but drops tool traffic", async () => {
 	const messages = [
 		{ role: "user", content: [{ type: "text", text: "fix the parser" }] },
 		{
@@ -395,45 +475,42 @@ await check("a follow-up survives without tool traffic in the payload", async ()
 			],
 		},
 		{ role: "tool", content: [{ type: "tool-result", toolCallId: "c1", content: [{ type: "text", text: "export function parse(){}" }] }] },
+		{ role: "assistant", content: [{ type: "text", text: "已把解析顺序改回旧版" }] },
 		{ role: "user", content: [{ type: "text", text: "把它改回去" }] },
 	];
-	const state = JSON.parse(buildJudgePayload(req({ messages })).user);
+	const state = JSON.parse(buildJudgePayload(req({ messages }), { exchanges: 1 }).user);
 	assert.equal(state.latest_user, "把它改回去");
-	// The earlier request is what makes the follow-up judgeable; the file body,
-	// tool name and tool arguments are deliberately not part of the view.
-	assert.deepEqual(state.prior_user_turns, ["fix the parser"]);
+	assert.deepEqual(state.previous_exchanges, [
+		{ user: "fix the parser", assistant: "已把解析顺序改回旧版", assistant_truncated: false },
+	]);
 	const serialized = JSON.stringify(state);
-	assert.equal(serialized.includes("read_file"), false);
-	assert.equal(serialized.includes("src/parser.ts"), false);
-	assert.equal(serialized.includes("export function parse"), false);
+	assert.equal(serialized.includes("read_file"), false, "tool name stays out");
+	assert.equal(serialized.includes("tool-call"), false, "tool call arguments stay out");
+	assert.equal(serialized.includes("export function parse"), false, "tool result body stays out");
+	assert.equal(serialized.includes("I will inspect"), false, "mid-loop thoughts stay out");
 });
 
-await check("judge reply keeps the task restatement", async () => {
-	const parsed = parseJudgeReply('{"task":"把 parser 的解析顺序改回旧版","tier":"sonnet","confidence":0.8,"reason":"refers to prior edit"}');
-	assert.equal(parsed.task, "把 parser 的解析顺序改回旧版");
-	assert.equal(parsed.tier, "sonnet");
-});
+await check("a tight budget gives up the oldest exchanges, never the request", async () => {
+	const messages = [
+		{ role: "user", content: [{ type: "text", text: "早期的长请求 " + "x".repeat(400) }] },
+		{ role: "assistant", content: [{ type: "text", text: "早期的回答" }] },
+		{ role: "user", content: [{ type: "text", text: "最近一个请求" }] },
+		{ role: "assistant", content: [{ type: "text", text: "最近的回答" }] },
+		{ role: "user", content: [{ type: "text", text: "把它改回去" }] },
+	];
+	const roomy = JSON.parse(buildJudgePayload({ provider: "model-route", model: "auto", messages }, { maxRequestChars: 12000 }).user);
+	assert.equal(roomy.previous_exchanges.length, 2);
 
-await check("judge reply keeps the task restatement", async () => {
-	const parsed = parseJudgeReply('{"task":"把 parser 的解析顺序改回旧版","tier":"sonnet","confidence":0.8,"reason":"refers to prior edit"}');
-	assert.equal(parsed.task, "把 parser 的解析顺序改回旧版");
-	assert.equal(parsed.tier, "sonnet");
-});
-
-await check("prior user turns trim to the nearest ones and mark partial", async () => {
-	const long = Array.from({ length: 12 }, (_, index) => ({ role: "user", content: [{ type: "text", text: `turn ${index} ${"x".repeat(200)}` }] }));
-	long.push({ role: "user", content: [{ type: "text", text: "latest question" }] });
-	const state = JSON.parse(buildJudgePayload(req({ messages: long }), { maxRequestChars: 12000 }).user);
-	assert.equal(state.latest_user, "latest question");
-	assert.equal(state.prior_user_turns.length, 3, "only the nearest prior turns");
-	assert.match(state.prior_user_turns.at(-1), /turn 11/, "nearest first to survive");
-	assert.equal(state.history_partial, true);
-
-	// A tight budget drops prior turns instead of touching the request.
-	const tight = JSON.parse(buildJudgePayload(req({ messages: long }), { maxRequestChars: 260 }).user);
-	assert.equal(tight.latest_user, "latest question", "the request is never trimmed for context");
-	assert.ok(tight.prior_user_turns.length <= 1);
+	const tight = JSON.parse(buildJudgePayload({ provider: "model-route", model: "auto", messages }, { maxRequestChars: 120 }).user);
+	assert.equal(tight.latest_user, "把它改回去", "the request is never trimmed");
+	assert.ok(tight.previous_exchanges.length < 2, "oldest context is dropped first");
 	assert.equal(tight.history_partial, true);
+});
+
+await check("judge reply keeps the task restatement", async () => {
+	const parsed = parseJudgeReply('{"task":"把 parser 的解析顺序改回旧版","tier":"sonnet","confidence":0.8,"reason":"refers to prior edit"}');
+	assert.equal(parsed.task, "把 parser 的解析顺序改回旧版");
+	assert.equal(parsed.tier, "sonnet");
 });
 
 await check("judge reply parser accepts fenced JSON and rejects junk", async () => {

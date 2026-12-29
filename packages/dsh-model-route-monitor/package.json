@@ -1,7 +1,7 @@
 {
   "name": "@jiangshilong/dsh-model-route-monitor",
   "description": "ModelRoute 经济性监控大屏：右栏实时查看全局会话的 Opus/Sonnet/Haiku 用量与相对全 Opus 的节省，并可从 sub2api 价格表/代码兜底价自动匹配单价",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -29,11 +29,11 @@
   },
   "license": "Apache-2.0",
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.0.5",
-    "@deepseek-ai/schemastery": "~3.18.4"
+    "@deepseek-ai/cordis": "^4.3.0",
+    "@deepseek-ai/schemastery": "^3.21.0"
   },
   "engines": {
-    "dsh": ">=0.2.0-rc.2 <0.3.0"
+    "dsh": "^0.4.0-rc.1"
   },
   "files": [
     "lib/index.js",

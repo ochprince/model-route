@@ -360,6 +360,10 @@ export function decisionRecord({ at, options, plan, candidate, judgeMs, error })
 		escalatedFrom: plan.decision?.escalatedFrom ?? null,
 		escalationReason: plan.decision?.escalationReason ? String(plan.decision.escalationReason).slice(0, 200) : null,
 		reason: plan.decision?.reason ? String(plan.decision.reason).slice(0, 200) : null,
+		// The exact judge request (no credential), so a stored decision can be
+		// replayed from a console. Only structured endpoints produce one; a chat
+		// judge has no equivalent single request.
+		judgeRequest: plan.decision?.judgeRequest ?? null,
 		judgeMs: judgeMs ?? null,
 		error: error ? String(error).slice(0, 200) : null,
 	};

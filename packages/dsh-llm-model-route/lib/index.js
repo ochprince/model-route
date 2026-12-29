@@ -21,8 +21,8 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { LlmAdapter, LlmError, attributionHeaders, assertUsableApiKey, freezeMessage } from "@deepseek-ai/dsh-llm";
-import { launchEnvironmentOf } from "@deepseek-ai/dsh-launch-environment";
+import { LlmAdapter, LlmError, attributionHeaders, freezeMessage } from "@deepseek-ai/dsh-llm";
+import { credentialRef, normalizeApiKey, resolveCredentialRef } from "@deepseek-ai/dsh-credentials";
 import z from "@deepseek-ai/schemastery";
 import {
 	candidatesForTier,
@@ -38,6 +38,7 @@ import {
 	parseJudgeReply,
 } from "./jev.js";
 import { JUDGE_KINDS, judgeFamily, judgeKeyEnvOf, judgeKindOf } from "./judges.js";
+import { buildDecisionRequest } from "./jev.js";
 import { createDelegateStore, delegateOptions, planDelegation } from "./delegate.js";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import { contentText, isTurnStartUser, lastTurnUserIndex, ref, squeeze } from "./util.js";
@@ -522,11 +523,15 @@ function apply(ctx, config) {
 	/** Resolve the judge API key through the harness credential seam. */
 	const resolveApiKey = async (router) => {
 		const name2 = judgeKeyEnvOf(router);
-		const credentials = ctx.get("credentials");
-		const hit = credentials !== undefined
-			? (await credentials.resolve(name2))?.value
-			: launchEnvironmentOf(ctx).get(name2)?.value;
-		if (hit !== undefined && hit.length > 0) return assertUsableApiKey(hit, NS, name2);
+		const hit = await resolveCredentialRef(ctx, credentialRef(name2));
+		if (hit !== undefined) {
+			const normalized = normalizeApiKey(hit);
+			if (normalized.ok) return normalized.value;
+			throw new LlmError(
+				`${NS}: judge credential ${name2} is invalid (${normalized.reason})`,
+				"INVALID_CREDENTIAL",
+			);
+		}
 		throw new LlmError(
 			`${NS}: judge credential ${name2} is not set — store it through the credentials service (the web Models page writes it) or export it in the launching environment`,
 			"MISSING_CREDENTIAL",
@@ -580,8 +585,41 @@ function apply(ctx, config) {
 				signal,
 			});
 			decision = parseJudgeReply(text);
+			// A chat judge is a streaming completion on the provider route. The
+			// monitor resolves that route's endpoint and protocol to build a CURL
+			// with stream:true, so this records what was actually sent.
+			decision.judgeRequest = {
+				kind: "provider",
+				provider: router.provider,
+				model: router.model,
+				system,
+				user,
+				temperature: router.temperature,
+				maxTokens: 512,
+				stream: true,
+			};
 		}
 		decision.judgeMs = Date.now() - started;
+		// Keep the exact request so a decision can be reproduced later. The
+		// credential is deliberately absent: the copy action references it
+		// through its environment variable instead.
+		if (useEndpoint) {
+			decision.judgeRequest = buildDecisionRequest({
+				kind: judgeKindOf(router),
+				baseURL: router.baseURL,
+				model: router.model,
+				state: built.state,
+				decision: {
+					thinkMode: router.thinkMode,
+					thinkBudget: router.thinkBudget,
+					gate: router.gate,
+					mix: router.mix,
+					noneThreshold: router.noneThreshold,
+				},
+				attribution: attributionHeaders(),
+				proxy: router.proxy,
+			});
+		}
 		return decision;
 	};
 

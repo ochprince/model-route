@@ -67,8 +67,8 @@ const ok = (name) => {
 assert.deepEqual(exports.inject, [
 	"slots",
 	"remote",
-	"remote.session",
-	"remote.credentials",
+	"remote:models",
+	"remote:credentials",
 	"configForms",
 ]);
 assert.equal(typeof exports.apply, "function");
@@ -178,8 +178,8 @@ ok("panel only renders on the model-route card");
 			mutate: async () => true,
 		};
 		const remote = {
-			session: {
-				modelCatalog: async () => ({
+			models: {
+				catalog: async () => ({
 					ok: true,
 					value: { groups: [{ id: "aiapi", name: "aiapi", models: [{ id: "glm-5.3", name: "glm-5.3" }] }], failures: [] },
 				}),

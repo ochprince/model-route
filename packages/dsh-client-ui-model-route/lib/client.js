@@ -200,7 +200,7 @@ window.__ModuleLoader__.load({
 			return snapshot;
 		}
 		/**
-		 * Unwrap one `session/modelCatalog` answer. Host remotes answer with a
+		 * Unwrap one `models/catalog` answer. Host remotes answer with a
 		 * `{ok, value}` envelope (never the bare catalog), and a failed read carries
 		 * `{ok: false, error}`; a bare catalog is still tolerated so an older or
 		 * plain transport cannot blank the panel.
@@ -244,7 +244,7 @@ window.__ModuleLoader__.load({
 				setState((previous) => (previous.status === "ready"
 					? previous
 					: { status: "loading", groups: previous.groups, failures: previous.failures }));
-				remote.session.modelCatalog().then((response) => {
+				remote.models.catalog().then((response) => {
 					if (!alive) return;
 					const catalog = catalogOf(response);
 					setState({
@@ -860,8 +860,8 @@ window.__ModuleLoader__.load({
 		const inject = [
 			"slots",
 			"remote",
-			"remote.session",
-			"remote.credentials",
+			"remote:models",
+			"remote:credentials",
 			"configForms",
 		];
 		/**

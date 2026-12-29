@@ -52,12 +52,6 @@ See the gateway's [configuration reference](../dsh-llm-model-route/README.md#con
   catalog still displays, but cannot be picked from the dropdown.
 - The test button needs the judge endpoint to be reachable.
 
-## Development
-
-```bash
-node test/bundle.test.mjs
-```
-
 ## License
 
 Apache-2.0. See [LICENSE](../../LICENSE).
