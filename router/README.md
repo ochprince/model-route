@@ -1,138 +1,255 @@
 # DaizongRouter
 
-**DaizongRouter** is the **evaluated router** for the LLMRouterBench
-Performance–Cost entry. Its distribution name is `daizong-router` and its
-import module is `daizong_router`. It is an installable Python package at the
-repository root, separate from both the DSH plugin bundles and the benchmark
-harness.
+**A local, trainable router that learns which model is worth using.**
 
-The production DSH plugin asks an external judge LLM which capability tier can
-complete a request and then chooses the cheapest sufficient tier. The benchmark
-forbids paid model API calls and requires a trainable router, so this package
-implements ModelRoute's decision principle as a locally trainable capability
-and cost judge. It does not contain LLMRouterBench loaders, splits, evaluators,
-scorers, or answer exports.
+English | [中文](README.zh.md)
 
-## Interface
+## Summary
+
+DaizongRouter is a Python library for cost-aware model routing. It learns from
+observed outcomes on your own prompts: how well each candidate model performed
+and what it cost. At inference it predicts capability and cost for every
+eligible model, then selects the one that gives the best balance of the two.
+
+The router runs locally and calls no external judge model. Its text encoder is
+frozen, its estimators are small, and a fitted router is an ordinary Python
+object that can be kept in memory or rebuilt from training data. DaizongRouter
+is intentionally a routing package only: data loading, experiment management,
+serving, and result validation belong to the application that embeds it.
+
+## Why DaizongRouter
+
+- **Cheapest sufficient capability.** The central question is not “which model
+  is strongest?” but “which is the cheapest model likely to finish this task?”
+- **Learning from observed outcomes.** Training records combine a prompt, the
+  available model IDs, a score for each model, and its realized cost. No
+  handwritten difficulty rules or external judge calls are required.
+- **Cost is explicit.** Capability and cost are estimated separately, and a
+  single `cost_weight` controls how strongly cost is traded against quality.
+- **Question-specific candidate sets.** Every inference query carries its own
+  eligible model IDs. The router never recommends a model that is unavailable
+  for that request.
+- **Local and lightweight by default.** The default feature encoder is a small
+  frozen sentence-transformer; fitting Ridge estimators is fast on CPU.
+- **Caller-owned data.** The library knows nothing about your data source,
+  train/test protocol, evaluation metrics, or output file format.
+
+## Installation
+
+DaizongRouter targets Python 3.11. From the repository root:
+
+```bash
+uv venv --python 3.11 .venv
+uv pip install --python .venv/bin/python -r router/requirements.txt
+uv pip install --python .venv/bin/python --no-deps -e router
+```
+
+`requirements.txt` pins the versions used by the default configuration;
+[`pyproject.toml`](pyproject.toml) declares the installable `daizong-router`
+package and its dependency bounds.
+
+## Quick start
 
 ```python
+from pathlib import Path
+
 from daizong_router import (
     DaizongRouter,
     RouterHyperparameters,
     RoutingQuery,
     TrainingQuestion,
+    embed_prompts,
+    load_or_build_embeddings,
 )
 
-# Prompt embeddings are produced by the router's frozen encoder.
-router = DaizongRouter(model_names, hyperparameters=RouterHyperparameters())
-router.fit(training_questions, training_embeddings)
+# 1. Build training records from your own observations.
+training = [
+    TrainingQuestion(
+        prompt="Explain why the scheduler retried the request.",
+        candidates=("small-model", "large-model"),
+        scores={"small-model": 0.2, "large-model": 0.9},
+        costs={"small-model": 0.001, "large-model": 0.012},
+    ),
+    TrainingQuestion(
+        prompt="Draft a short release note for a bug fix.",
+        candidates=("small-model", "large-model"),
+        scores={"small-model": 0.8, "large-model": 0.9},
+        costs={"small-model": 0.001, "large-model": 0.012},
+    ),
+]
+query = RoutingQuery(
+    prompt="Summarize this incident in one sentence.",
+    candidates=("small-model", "large-model"),
+)
 
-# Inference receives only a prompt and eligible candidate IDs.
-scores, costs = router.predict(query_prompts, query_embeddings)
-selected = router.select(routing_queries, scores, costs, cost_weight)
+# 2. Encode prompt text with the router's default frozen encoder.
+prompts = [item.prompt for item in training]
+all_prompts = prompts + [query.prompt]
+digest_to_row, vectors = load_or_build_embeddings(all_prompts, Path("embedding-cache.npz"))
+training_embeddings = embed_prompts(prompts, digest_to_row, vectors)
+
+# 3. Fit. Each instance has its own independent state.
+router = DaizongRouter(
+    ("small-model", "large-model"),
+    hyperparameters=RouterHyperparameters(),
+)
+router.fit(training, training_embeddings)
+
+# 4. Route the new request among its eligible models.
+query_prompts = [query.prompt]
+query_vectors = embed_prompts(query_prompts, digest_to_row, vectors)
+scores, costs = router.predict(query_prompts, query_vectors)
+selected = router.select([query], scores, costs, cost_weight=10.0)
+print(selected[0])
 ```
 
-- `TrainingQuestion(prompt, candidates, scores, costs)` is training-only
-  supervision. The caller builds it from its training split.
-- `RoutingQuery(prompt, candidates)` contains only inference-time inputs.
-- `router.select(...)` masks to `query.candidates` and returns one eligible
-  model ID per query.
-- The public feature helpers are `load_or_build_embeddings(prompts, cache_path,
-  ...)`, `embed_prompts(...)`, `prompt_digest(text)` and
-  `unique_prompts(prompts)`. Cached vectors are addressed by prompt SHA-256;
-  the cache stores no prompt text.
+The encoder cache must cover every prompt passed to `embed_prompts`; call
+`load_or_build_embeddings` for the prompt set needed by the application.
 
-## Method
+## Core API
 
-For candidate model \(m\), the router estimates expected task capability
-\(\hat p_m\in[0,1]\) and realized cost in USD \(\hat c_m\). It chooses:
+| Object | Role |
+| --- | --- |
+| `DaizongRouter(model_names, hyperparameters=...)` | Fits capability/cost estimators and selects among eligible candidates |
+| `TrainingQuestion(prompt, candidates, scores, costs)` | Supervised training input for one prompt |
+| `RoutingQuery(prompt, candidates)` | Inference input containing no scores, costs, or labels |
+| `RouterHyperparameters(...)` | Immutable estimator and neighbour parameters |
+| `load_or_build_embeddings(prompts, cache_path, ...)` | Frozen prompt encoding with optional content-addressed caching |
+| `embed_prompts(prompts, digest_to_row, vectors)` | Select cached vectors for a list of prompts |
+| `prompt_digest(text)`, `unique_prompts(prompts)` | Deterministic prompt hashing and deduplication helpers |
+
+`router.fit(training_questions, training_embeddings)` is called once per router
+instance. `router.predict(prompts, embeddings)` returns two matrices shaped
+`(queries, model_names)`: predicted expected score and predicted USD cost.
+`router.select(queries, scores, costs, cost_weight)` masks each row to that
+query's eligible candidates and returns one model ID per query.
+
+## How routing works
+
+For an eligible model \(m\), DaizongRouter estimates expected task capability
+\(\hat p_m \in [0,1]\) and realized cost in USD \(\hat c_m\). It selects:
 
 \[
-m^\ast=\arg\max_{m\in B_q}
-\bigl(\hat p_m(q)-\lambda\hat c_m(q)\bigr)
+m^\ast = \arg\max_{m \in B_q}
+\bigl(\hat p_m(q) - \lambda \hat c_m(q)\bigr)
 \]
 
-where \(B_q\) is the set of models eligible for the question and \(\lambda\)
-is a frozen cost weight. This is the quantitative form of “use the cheapest
-capability that can complete the request”. Varying \(\lambda\) at inference
-traces a performance–cost frontier from the same fitted router.
+where \(B_q\) is the set of eligible models for the prompt and \(\lambda\) is
+the `cost_weight`.
 
-### Fixed feature representation
+- \(\lambda = 0\) prioritizes predicted capability only.
+- Larger \(\lambda\) makes cost more important, so cheaper models win unless a
+  stronger model is predicted to be sufficiently more capable.
+- Sweeping \(\lambda\) at inference reveals multiple operating points on the
+  same fitted router's performance–cost frontier.
+- A small \(\lambda\) is expressive; a very large one approaches a
+  cost-first policy.
 
-- Encoder: `BAAI/bge-small-en-v1.5`, Hugging Face commit
-  `5c38ec7c405ec4b44b94cc5a9bb96e735b38267a`.
-- `sentence-transformers` produces normalized 384-dimensional CLS-pooled
-  vectors with maximum sequence length 512 on CPU.
-- Vectors are rounded through float16 for the current run and for cache
-  persistence, so a fresh encode and a later cache load feed identical
-  representations into the router.
-- Router features are the normalized embedding plus
-  `[log1p(characters), log1p(whitespace_words)]`, standardized with training
-  statistics only.
-- The encoder is frozen and is not trained. It is smaller than the paper's
-  suggested `gte-Qwen2-7B-instruct`; this is a disclosed deviation for a
-  reproducible CPU run.
+This is a quantitative form of the **cheapest sufficient capability** rule:
+do not pay for capability the request does not need.
 
-### Fixed estimator and decision parameters
+### Capability and cost estimators
 
-- Ridge score regression: `alpha = 10.0`, target is the observed training
-  score in `[0,1]`.
-- Ridge cost regression: `alpha = 10.0`, target is
-  `log1p(1000 * cost_usd)`, inverted and clipped at zero for routing.
-- Neighbour estimator: top `k = 160` training prompts by cosine similarity,
-  softmax temperature `0.05`, weighted mean observed score/cost among
-  neighbours where each model is available. Missing training values stay
-  missing; they are never replaced with zero.
-- Blend: `p = 0.25 * ridge_score + 0.75 * neighbour_score`; the same weights
-  apply to cost.
-- Cost weights used for the export:
-  `lambda = 0, 0.3, 1, 3, 10, 30, 100, 300, 1000`.
+For each configured model, DaizongRouter fits two separate Ridge regressions:
 
-Each training seed fits a fresh `DaizongRouter` instance. The same fitted
-instance is swept across cost weights; only `select` changes `lambda`.
-Hyperparameters were frozen using only a holdout carved out of seed 42's
-training prompts, before held-out inference. No test score, label, cost, token
-count, or candidate answer enters fitting or routing.
+- **Capability:** predicts the observed training score directly in `[0, 1]`.
+- **Cost:** predicts `log1p(1000 * cost_usd)`, inverted to USD and clipped at
+  zero before routing.
 
-## Training data boundary
+The final prediction blends the Ridge estimate with a local neighbour estimate:
 
-This package does not know what an LLMRouterBench question, dataset split, or
-record index is. The benchmark harness is responsible for:
+\[
+\hat p = (1-w)\,\hat p_{\mathrm{ridge}} + w\,\hat p_{\mathrm{knn}}
+\]
 
-1. obtaining the official fixed data;
-2. splitting prompts before constructing router examples;
-3. passing only training questions and their scores/costs to `fit`;
-4. giving `predict`/`select` only prompt text, embeddings derived from it, and
-   eligible model IDs;
-5. joining returned model IDs back to original question keys and validating
-   coverage.
+and likewise for cost. The neighbour estimate takes the `k` nearest training
+prompts by cosine similarity, weights them with
+`softmax(similarity / temperature)`, and averages observed outcomes over
+neighbours where that candidate is available.
 
-## Install and test
+The default `RouterHyperparameters` are:
 
-Python 3.11 is used. Install the evaluated package from the repository root,
-for example:
+| Parameter | Default | Meaning |
+| --- | ---: | --- |
+| `score_alpha` | `10.0` | Ridge regularization for capability |
+| `cost_alpha` | `10.0` | Ridge regularization for log-cost |
+| `knn_k` | `160` | Number of training neighbours |
+| `knn_weight` | `0.75` | Weight of the neighbour estimate versus Ridge |
+| `knn_temperature` | `0.05` | Softmax temperature for neighbour similarity |
 
-```bash
-uv pip install --python /path/to/venv/bin/python -r router/requirements.txt
-uv pip install --python /path/to/venv/bin/python --no-deps -e router
-```
+Override them when constructing `RouterHyperparameters` for your workload.
 
-Run router-only tests (no LLMRouterBench checkout or raw benchmark data
-required):
+### Prompt features
+
+The default encoder is `BAAI/bge-small-en-v1.5` at Hugging Face commit
+`5c38ec7c405ec4b44b94cc5a9bb96e735b38267a`. It produces normalized 384-dimensional
+CLS-pooled vectors with maximum sequence length 512 on CPU. Vectors are rounded
+through float16 for both fresh encoding and cache persistence, keeping the two
+paths consistent. The encoder is frozen, not fine-tuned.
+
+Each router feature row is the normalized prompt embedding concatenated with
+`[log1p(characters), log1p(whitespace_words)]`. Standardization statistics come
+from the training examples supplied to `fit`.
+
+## Data contract and safety
+
+- **Training:** `TrainingQuestion.candidates`, `.scores`, and `.costs` must
+  describe the same model IDs. Every configured model needs training
+  observations. Missing values are never silently replaced with zero.
+- **Inference:** `RoutingQuery` contains only a prompt and eligible candidate
+  IDs. The caller should not pass held-out labels, realized costs, candidate
+  answers, or evaluation scores into `fit` through router inputs.
+- **Availability:** predictions for ineligible models are ignored. A query
+  naming a model outside the configured pool is rejected.
+- **Caching:** prompt hashes are SHA-256; the cache stores digests and vectors,
+  not raw prompt text. The caller remains responsible for protecting the cache
+  and its own training data.
+- **Determinism:** a fitted router's predictions are deterministic for the same
+  inputs and embeddings. Rebuilding from fresh data can vary with the encoder
+  version, dependency versions, and platform numerics.
+
+## Limits
+
+- DaizongRouter is a learned approximation, not an oracle. Its choices depend
+  on the coverage and quality of the observed training outcomes.
+- The estimator is intentionally small and CPU-friendly. It does not reason
+  like a general-purpose LLM judge and may miss rare requirements.
+- Capability and cost are predicted from prompt features; actual latency,
+  provider failures, and output quality can differ from training observations.
+- Neighbour estimates can be less reliable far from the training distribution.
+- The package routes among models you configure. It does not discover models,
+  manage credentials, call providers, retry failed completions, or compute
+  evaluation metrics.
+
+## Development
+
+Run the self-contained router tests:
 
 ```bash
 PYTHONPATH=router /path/to/venv/bin/python -m unittest discover -s router/tests -v
 ```
 
-The frozen package pins are in [`requirements.txt`](requirements.txt);
-dependency bounds and the `daizong-router` package metadata are in
-[`pyproject.toml`](pyproject.toml).
+The implementation lives in [`daizong_router/`](daizong_router): `router.py`
+owns the estimator and decision logic, `features.py` owns the frozen encoder
+and embedding cache helpers. The package has no dependency on a benchmark
+framework or on the DSH plugin runtime.
 
-## Provenance and scope
+## Relationship to ModelRoute
 
-DaizongRouter is an additive, disclosed offline approximation of ModelRoute's
-cheapest-sufficient capability principle for the benchmark; the production DSH
-JavaScript gateway under `packages/dsh-llm-model-route` remains the original
-runtime implementation.
-Benchmark-specific CLI, data revision pins, outputs and local submission files
-are documented outside this package under `benchmark/llmrouterbench`.
+DaizongRouter grows out of the decision principle used by ModelRoute: serve a
+request with the cheapest model capable of completing it. The production DSH
+gateway under [`packages/dsh-llm-model-route/`](../packages/dsh-llm-model-route)
+uses an external judge LLM for that judgment. DaizongRouter provides a
+standalone, locally trainable alternative that can be embedded in other
+applications.
+
+## Optional benchmark integration
+
+An end-to-end LLMRouterBench Performance–Cost adapter, including dataset
+splitting, fixed seeds, decision export, and coverage checks, is documented in
+[`benchmark/llmrouterbench/`](../benchmark/llmrouterbench). That harness is an
+optional user of DaizongRouter and is not part of this package.
+
+## License
+
+Apache-2.0. See the repository [`LICENSE`](../LICENSE).
