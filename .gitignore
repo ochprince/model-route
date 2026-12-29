@@ -6,3 +6,7 @@ coverage/
 
 # Local working agreement, never published
 CLAUDE.md
+
+# Local benchmark deliverables; the user hosts the archive externally
+/issue.md
+/submission.zip

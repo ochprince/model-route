@@ -1,0 +1,5 @@
+# Evaluator-only additions for the ModelRoute LLMRouterBench harness.
+# Python 3.11.9. Install the official LLMRouterBench requirements and the
+# evaluated router (`uv pip install -e ../../router`) first.
+PyYAML==6.0.5
+loguru==0.8.0
