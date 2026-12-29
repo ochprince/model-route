@@ -214,9 +214,11 @@ the benchmark maintainers.
 
 ## Revision and packaging note
 
-The DSH compatibility work is committed at
-`45e4e3503dec56616882d6b2a2d6b244283f84fe`. The benchmark reorganization and
-router extraction were uncommitted at packaging time and are shipped in
-`submission.zip`: evaluated router at `code/router/`, harness at
-`code/benchmark/llmrouterbench/`. No code was pushed. The public base commit
-does not contain these benchmark additions; the ZIP supplies them explicitly.
+The public `main` history contains the DSH compatibility work at
+`45e4e3503dec56616882d6b2a2d6b244283f84fe`, the evaluated DaizongRouter
+package at `da11ef294cd40eea343e88d9e4cd20db025a35e0` under
+[`router/`](https://github.com/ochprince/model-route/tree/da11ef294cd40eea343e88d9e4cd20db025a35e0/router),
+and this harness at `6c8bcbae259d6b6bed4400c8da46914d5cf88c5c` under
+[`benchmark/llmrouterbench/`](https://github.com/ochprince/model-route/tree/6c8bcbae259d6b6bed4400c8da46914d5cf88c5c/benchmark/llmrouterbench).
+The local submission archive still bundles the evaluated router and harness
+under `code/` so an external download carries the exact runnable source.
