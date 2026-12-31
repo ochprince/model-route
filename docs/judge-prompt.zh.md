@@ -8,7 +8,7 @@
 | 规则放在 | `questions.tier.instructions` | system 消息 |
 | 请求内容 | `state` | user 消息 |
 
-`packages/dsh-llm-model-route/lib/jev.js` 中的 `JUDGE_RULES` 是规则的唯一来源，
+`packages/dsh-model-route/lib/jev.js` 中的 `JUDGE_RULES` 是规则的唯一来源，
 `defaultJudgePrompt()` 与 `tierQuestion()` 都从它渲染，因此不会出现「只改了一种格式、
 另一种缺规则」的情况。下面的提示词逐字取自 `defaultJudgePrompt()`，测试会在文档与代码
 不一致时失败。

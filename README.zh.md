@@ -4,8 +4,8 @@
 
 **让每一轮对话，都用得起的最便宜模型。**
 
-给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 用的智能模型路由插件：
-每次提问先花一次很便宜的判定，决定这一轮该用 `haiku` / `sonnet` / `opus`。
+给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 用的智能模型路由与成本监控：
+每次提问先花一次很便宜的判定，决定这一轮该用 `haiku` / `sonnet` / `opus`。一个包、一行 Host 插件、两处应用内配置。
 
 [快速开始](#快速开始) · [配置](#配置) · [行为](#行为) · [English](README.md)
 
@@ -28,52 +28,17 @@ ModelRoute 只注册**一个** provider 路由，里面只有一个模型 `auto`
 
 ## 快速开始
 
-**1. 克隆**
+**1. 安装一个 bundle**，在 **插件 → Add plugin** 里填：
 
-```bash
-git clone https://github.com/ochprince/model-route.git
-cd model-route
-```
+- Git（无需发布即可安装）：`github:ochprince/model-route#path:packages/dsh-model-route`
+- npm 包名（发布后）：`@ochprince/dsh-model-route`
+- 本地开发：`packages/dsh-model-route` 的绝对路径
 
-**2. 安装 bundle** —— 让 Harness 的 Agent 帮你装，或直接在插件管理里逐个安装：
+**2. 映射三个档位**：打开 **设置 → 模型 → ModelRoute**，为 Opus / Sonnet / Haiku 选择 Harness 里已有的 provider 和模型；填写判定端点和 API Key，点「测试」。`provider` 就是 Models 页已有的路由——地址、密钥和协议仍在那边管理。
 
-> 帮我安装这三个 bundle：
-> `/绝对路径/model-route/packages/dsh-llm-model-route`（网关，必需）
-> `/绝对路径/model-route/packages/dsh-client-ui-model-route`（配置面板，可选）
-> `/绝对路径/model-route/packages/dsh-model-route-monitor`（成本监控，可选）
+**3. 指向 `auto`**：把默认模型（或某个会话）设为 provider `model-route`、模型 `auto`。
 
-**3. 加进 profile 补丁**（`$DSH_HOME/profiles/<profile>/cordis.patch.yml`）：
-
-```yaml
-- id: llm-model-route
-  name: "@jiangshilong/dsh-llm-model-route"
-  config:
-    tiers:
-      opus:   { provider: my-provider, model: strong-model }
-      sonnet: { provider: my-provider, model: mid-model }
-      haiku:  { provider: my-provider, model: cheap-model }
-    enableRouter: jev
-    router:
-      jev:
-        baseURL: https://api.typesafe.ai/v1   # 判定模型地址
-        model: jev-latest
-```
-
-`provider` 就是 Models 页里已有的 provider 路由——不需要重新声明地址、密钥或协议。
-
-**4. 把默认模型指过来**
-
-```yaml
-- id: agent-default-model
-  name: "@deepseek-ai/dsh-agent-default-model"
-  config:
-    provider: model-route
-    model: auto
-```
-
-重启 Harness。新会话从 `auto` 开始，模型选择器里多出一个 **ModelRoute**。
-
-> 还没有判定模型的 key？`baseURL` 留空即可：每轮跑 `fallbackTier`，之后想开判定不用改别的东西。
+不需要改 `cordis.patch.yml`。单价默认按内置价格表自动匹配；需要覆盖时到 **插件 → ModelRoute** 修改。右栏的 **ModelRoute 成本** 页展示花费、节省和最近判定。
 
 ## 行为
 
@@ -86,25 +51,17 @@ cd model-route
 | 判定端点失败 | `fallbackTier`，请求照常完成 |
 | 显式选 `opus`/`sonnet`/`haiku` | 绕过判定 |
 
-装上面板后，Models 页的 ModelRoute 卡片可以直接改档位、判定端点和 API Key；装监控后，
-右栏能看到按档位统计的花费、相对「全部用 opus」的节省，以及最近判定记录。
-判定本身读到什么、依据哪些原则，见 [`docs/judge-prompt.zh.md`](docs/judge-prompt.zh.md)。
+Models 页的 ModelRoute 卡片直接改档位、判定端点和 API Key；插件页改价格；右栏看按档位统计的花费、相对「全部用 opus」的节省，以及最近判定记录。判定本身读到什么、依据哪些原则，见 [`docs/judge-prompt.zh.md`](docs/judge-prompt.zh.md)。
 
 ## 配置
 
-| 字段 | 默认 | 含义 |
-| --- | --- | --- |
-| `tiers` | — | 三个档位 → provider + 模型；可选有序 `fallbacks` 做故障转移 |
-| `enableRouter` | `jev` | 判定家族：`jev` 或 `startlux` |
-| `router.<family>` | — | 判定端点（`baseURL`、`model`、可选 `proxy`），或用已注册的 `provider` 路由当判定 |
-| `fallbackTier` | `sonnet` | 判定不可用时的档位 |
-| `auxiliary` | 压缩/标题 → `haiku` | 辅助调用不经过判定 |
-| `cache.turnFreeze` | `true` | 一轮一个模型；设 `false` 则每次请求都判定 |
-| `delegate.toolName` | `route_tier` | 委派判定工具名 |
-| `log.enabled` | `false` | 把每次决策写入 `$DSH_HOME/logs/model-route.jsonl` |
+| 位置 | 修改内容 |
+| --- | --- |
+| **设置 → 模型 → ModelRoute** | 档位 → provider + 模型、判定家族/端点/模型/API Key、判定代理、测试按钮 |
+| **插件 → ModelRoute** | 成本监控单价：自动匹配内置价格表，或手动填写每档 USD/百万 token |
+| `cordis.patch.yml`（可选） | 仅高级默认值：故障转移、判定超时/预算、辅助档位、委派、缓存、访问日志 |
 
-完整字段（含 `router` 各家族的代理、超时、上下文预算，`cache`、`delegate`、`log`）：
-[`packages/dsh-llm-model-route/README.zh.md`](packages/dsh-llm-model-route/README.zh.md)。
+正常安装需要的配置都有默认值。完整字段参考见 [`packages/dsh-model-route/README.zh.md`](packages/dsh-model-route/README.zh.md#高级配置可选)。
 
 ## 委派路由
 
@@ -132,8 +89,8 @@ route_tier(task="重构调度层", context="只改 crates/scheduler，保持公�
 判定读的是请求本身而不是对话长度，提示词也明确写了「延续先前工作不是难度证据」。真判错时，
 代价是一次重试——仍然比所有轮都跑 opus 便宜。
 
-**不装面板和监控能用吗？**
-能。只装网关就够了，配置就是普通 YAML。
+**必须改配置文件吗？**
+不必。安装、档位映射、判定凭据和单价都能在插件界面里改。YAML 字段留给特殊部署，其他情况保持默认即可。
 
 **必须用 JEV 吗？**
 不必。判定可插拔：JEV、StartLux，或经由已注册 provider 路由的任意 chat 模型。
@@ -153,6 +110,24 @@ route_tier(task="重构调度层", context="只改 crates/scheduler，保持公�
 
 在当前评测工具中分别使用 `--method specialist`、`--method advantage` 或 `--method ridge`。
 [方法说明](router/docs/Method.md) 按相同预算对比五个种子的非官方回放结果，并区分最高准确率和最高节省率。
+
+## 路线图（Roadmap）
+
+以下是开发计划。当前 ModelRoute 仍通过三个固定档位路由，DaizongRouter 独立运行。
+
+- **V4 Universal（优先）**：结合题面特征、模型能力画像和历史表现选模。对训练集未覆盖的模型，
+  通过内置能力库和别名匹配获取画像。对能力未知的模型，支持手动指定画像、可选的本地校准和明确的回退策略。
+- **ModelRoute 内置离线路由**：将 DaizongRouter 作为与 JEV、StartLux 并列的可选方案。
+  随插件提供量化编码器、预训练权重和能力库，离线判定无需 Python 或判定服务 API Key。
+  支持直接配置数量可变的 provider/model 候选列表，不再要求每个模型都映射到
+  `haiku`、`sonnet` 或 `opus`。兼容现有三档配置，保留回合冻结、上下文压缩后重新判定、
+  子任务委派和故障转移机制。
+- **V4 Benchmark**：独立优化固定模型池下的单次调用路由，比较相同预算下的准确率和相同质量门槛下的成本。
+
+这项改造具备分阶段落地的工程可行性：先让已知模型在本地完成选模，再分别留出单个模型、
+整个模型系列和新发布的模型，验证泛化能力。能力画像须独立于测试结果构建。
+还需在动态候选池和真实 Agent 会话中验证选模效果，实测 CPU 延迟和内存占用。
+固定模型池的成绩不能证明路由器能可靠选择未见模型。
 
 ## 文档
 

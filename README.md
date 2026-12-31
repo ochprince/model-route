@@ -4,9 +4,9 @@
 
 **Every turn, on the cheapest model that can do it.**
 
-Smart model routing for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness):
+Smart model routing and cost monitoring for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness):
 each request pays for one cheap judgment and then runs on `haiku` / `sonnet` / `opus` as that
-judgment decided.
+judgment decided. It is one bundle, one Host row, and two in-app settings surfaces.
 
 [Quick start](#quick-start) · [Configuration](#configuration) · [Behaviour](#behaviour) · [中文](README.zh.md)
 
@@ -31,54 +31,21 @@ your request ─► judge model (~1s) ─► haiku | sonnet | opus ─► the mo
 
 ## Quick start
 
-**1. Clone**
+**1. Install one bundle** from **Plugins → Add plugin**:
 
-```bash
-git clone https://github.com/ochprince/model-route.git
-cd model-route
-```
+- Git (works without a publish step): `github:ochprince/model-route#path:packages/dsh-model-route`
+- npm package (when published): `@ochprince/dsh-model-route`
+- local checkout (development): an absolute path to `packages/dsh-model-route`
 
-**2. Install the bundles** — ask the Harness agent, or install each from the plugin manager:
+**2. Map the three tiers** in **Settings → Models → ModelRoute**: pick any provider and model
+already configured in Harness, fill the judge endpoint and API key, and press **Test**. Provider
+names refer to existing Models-page routes — endpoints, keys and protocols stay there.
 
-> Install these three bundles:
-> `/absolute/path/model-route/packages/dsh-llm-model-route` (gateway, required)
-> `/absolute/path/model-route/packages/dsh-client-ui-model-route` (settings panel, optional)
-> `/absolute/path/model-route/packages/dsh-model-route-monitor` (cost monitor, optional)
+**3. Point the default model** (or one session) at provider `model-route`, model `auto`.
 
-**3. Add it to the profile patch** (`$DSH_HOME/profiles/<profile>/cordis.patch.yml`):
-
-```yaml
-- id: llm-model-route
-  name: "@jiangshilong/dsh-llm-model-route"
-  config:
-    tiers:
-      opus:   { provider: my-provider, model: strong-model }
-      sonnet: { provider: my-provider, model: mid-model }
-      haiku:  { provider: my-provider, model: cheap-model }
-    enableRouter: jev
-    router:
-      jev:
-        baseURL: https://api.typesafe.ai/v1   # judge endpoint
-        model: jev-latest
-```
-
-`provider` names a route already configured on the Models page — no need to redeclare endpoints,
-keys or protocols.
-
-**4. Point the default model at it**
-
-```yaml
-- id: agent-default-model
-  name: "@deepseek-ai/dsh-agent-default-model"
-  config:
-    provider: model-route
-    model: auto
-```
-
-Restart Harness. New sessions start on `auto`, and the model picker gains a **ModelRoute** entry.
-
-> No judge key yet? Leave `baseURL` empty: every turn runs on `fallbackTier`, and enabling
-> judgment later needs no other change.
+No `cordis.patch.yml` edit is needed. Prices follow the bundled catalog; change them in
+**Plugins → ModelRoute** only if you want to override. The **ModelRoute cost** tab in the right
+sidebar shows spend, savings and recent decisions.
 
 ## Behaviour
 
@@ -91,26 +58,21 @@ Restart Harness. New sessions start on `auto`, and the model picker gains a **Mo
 | Judge endpoint failure | `fallbackTier`; the request still completes |
 | An explicit `opus`/`sonnet`/`haiku` | bypasses judgment |
 
-With the panel installed, the ModelRoute card on the Models page edits tiers, the judge endpoint
-and the API key. With the monitor installed, the right sidebar shows spend per tier, savings
-against an all-opus baseline, and recent decisions. What the judge is given and how it decides:
+The Models-page ModelRoute card edits tiers, the judge endpoint and the API key. The bundle's
+Plugins page edits prices. The right sidebar shows spend per tier, savings against an all-opus
+baseline, and recent decisions. What the judge is given and how it decides:
 [`docs/judge-prompt.md`](docs/judge-prompt.md).
 
 ## Configuration
 
-| Field | Default | Meaning |
-| --- | --- | --- |
-| `tiers` | — | the three tiers → provider + model; optional ordered `fallbacks` |
-| `enableRouter` | `jev` | judge family: `jev` or `startlux` |
-| `router.<family>` | — | judge endpoint (`baseURL`, `model`, optional `proxy`), or a registered `provider` route used as the judge |
-| `fallbackTier` | `sonnet` | tier used when the judge is unavailable |
-| `auxiliary` | compaction/title → `haiku` | auxiliary calls skip judgment |
-| `cache.turnFreeze` | `true` | one model per turn; `false` judges every request |
-| `delegate.toolName` | `route_tier` | name of the delegation judgment tool |
-| `log.enabled` | `false` | append every decision to `$DSH_HOME/logs/model-route.jsonl` |
+| Where | What |
+| --- | --- |
+| **Settings → Models → ModelRoute** | tier → provider + model, judge family/endpoint/model/API key, judge proxy, Test button |
+| **Plugins → ModelRoute** | cost-monitor prices: Auto (bundled catalog) or Manual per-tier USD/1M |
+| `cordis.patch.yml` (optional) | advanced defaults only: failover, judge timeouts/budget, auxiliary tiers, delegation, cache, access log |
 
-Full field reference (judge proxy, timeouts, context budget, `cache`, `delegate`, `log`):
-[`packages/dsh-llm-model-route/README.md`](packages/dsh-llm-model-route/README.md).
+Everything that a normal install needs has a working default. The complete field reference is in
+[`packages/dsh-model-route/README.md`](packages/dsh-model-route/README.md#advanced-configuration-optional).
 
 ## Delegation routing
 
@@ -141,8 +103,9 @@ It judges the request, not the conversation's length, and the prompt states that
 earlier work is not evidence of difficulty. If it does misjudge, the cost is one retry — still
 cheaper than running every turn on opus.
 
-**Can I use it without the panel and monitor?**
-Yes. The gateway alone is enough; configuration is plain YAML.
+**Is a config-file edit ever required?**
+No. Installation, model mapping, judge credentials and prices are all editable in the plugin UI.
+The YAML fields remain for advanced deployments and keep their defaults otherwise.
 
 **Is JEV required?**
 No. Judgment is pluggable: JEV, StartLux, or any chat model reached through a registered provider
@@ -168,6 +131,30 @@ can reproduce all three methods.
 Use `--method specialist`, `--method advantage` or `--method ridge` in the
 current runner. The [method notes](router/docs/Method.md) compare the unofficial
 five-seed results at a common budget and distinguish peak accuracy from cost savings.
+
+## Roadmap
+
+The following work is planned. ModelRoute currently routes through three fixed
+tiers, and DaizongRouter runs separately.
+
+- **V4 Universal (priority).** Combine prompt features with model capability
+  profiles and observed performance. Use a bundled catalog and aliases for
+  models absent from training. For unknown models, offer manual profiles,
+  optional local calibration and an explicit fallback.
+- **Offline routing in ModelRoute.** Offer DaizongRouter alongside JEV and
+  StartLux. Bundle a quantized encoder, trained weights and the catalog so
+  routing needs neither Python nor a judge API key. Let users configure a
+  variable list of provider/model pairs instead of mapping every model to
+  `haiku`, `sonnet` or `opus`. Preserve existing tier configurations, turn
+  freezing, re-evaluation after compaction, delegation and failover.
+- **V4 Benchmark.** Keep a separate single-call track for fixed model pools.
+  Compare accuracy at the same budget and cost at the same quality threshold.
+
+The integration is feasible in stages: first support known models locally,
+then validate generalization to unseen models, families and newer releases.
+Test changing candidate pools and real agent sessions, measure CPU latency and
+memory, and build capability profiles independently of held-out results.
+Fixed-pool scores alone cannot establish performance on unseen models.
 
 ## Documentation
 

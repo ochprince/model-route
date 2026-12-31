@@ -236,7 +236,7 @@ PYTHONPATH=router /path/to/venv/bin/python -m unittest discover -s router/tests 
 ## 与 ModelRoute 的关系
 
 DaizongRouter 源自 ModelRoute 的决策原则：用最便宜、仍能完成请求的模型服务该请求。
-[`packages/dsh-llm-model-route/`](../packages/dsh-llm-model-route) 下的生产 DSH 网关使用外部
+[`packages/dsh-model-route/`](../packages/dsh-model-route) 下的生产 DSH 网关使用外部
 judge LLM 完成这种判断。DaizongRouter 提供了一个可嵌入其他应用的、独立且可在本地训练的替代方案。
 
 ## 可选的基准评测集成

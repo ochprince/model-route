@@ -280,7 +280,7 @@ framework or on the DSH plugin runtime.
 
 DaizongRouter grows out of the decision principle used by ModelRoute: serve a
 request with the cheapest model capable of completing it. The production DSH
-gateway under [`packages/dsh-llm-model-route/`](../packages/dsh-llm-model-route)
+gateway under [`packages/dsh-model-route/`](../packages/dsh-model-route)
 uses an external judge LLM for that judgment. DaizongRouter provides a
 standalone, locally trainable alternative that can be embedded in other
 applications.

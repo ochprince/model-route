@@ -8,7 +8,7 @@ The gateway judges in one of two wire formats, and both carry the same rules:
 | Rules live in | `questions.tier.instructions` | the system message |
 | State | `questions.tier` criteria | the user message |
 
-`JUDGE_RULES` in `packages/dsh-llm-model-route/lib/jev.js` is the single source
+`JUDGE_RULES` in `packages/dsh-model-route/lib/jev.js` is the single source
 for those rules; `defaultJudgePrompt()` and `tierQuestion()` both render it, so a
 rule can never exist in one format and be missing from the other. The prompt
 below is reproduced verbatim from `defaultJudgePrompt()`, and the test suite
