@@ -8,23 +8,32 @@ against the locally available frontier).
 """
 from __future__ import annotations
 
+import argparse
 import csv
 import hashlib
 import json
 import math
+import os
 import sys
 from collections import defaultdict
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[4]
-BENCH = REPO / 'LLMRouterBench'
-INTEG = REPO / 'model-route' / 'benchmark' / 'llmrouterbench'
+INTEG = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--benchmark-root', type=Path, default=INTEG.parents[2] / 'LLMRouterBench')
+parser.add_argument('--decisions', type=Path, default=INTEG / 'results' / 'decisions.csv')
+parser.add_argument('--manifest', type=Path)
+parser.add_argument('--out', type=Path, default=Path('/tmp/unofficial_estimate.json'))
+args = parser.parse_args()
+BENCH = args.benchmark_root.resolve()
+DECISIONS = args.decisions.resolve()
+MANIFEST = (args.manifest or DECISIONS.with_suffix('.manifest.json')).resolve()
+OUT = args.out.resolve()
+os.chdir(BENCH)
 sys.path.insert(0, str(BENCH))
 from baselines.data_loader import BaselineDataLoader  # noqa: E402
 
 CONFIG_PATH = BENCH / 'config' / 'baseline_config_performance_cost.yaml'
-DECISIONS = INTEG / 'results' / 'decisions.csv'
-OUT = Path('/tmp/unofficial_estimate.json')
 
 
 def digest(text: str) -> str:
@@ -67,14 +76,24 @@ def pareto_distance(configs, single_models, minmax_points):
 
 
 # Read frozen decisions.
-decision_rows = list(csv.DictReader(DECISIONS.open(newline='', encoding='utf-8')))
+manifest = json.loads(MANIFEST.read_text(encoding='utf-8'))
+if hashlib.sha256(DECISIONS.read_bytes()).hexdigest() != manifest['decisions_sha256']:
+    raise ValueError('Decisions do not match the frozen manifest')
+with DECISIONS.open(newline='', encoding='utf-8') as handle:
+    decision_rows = list(csv.DictReader(handle))
 seeds = [42, 999, 2024, 2025, 3407]
-configs = ['lambda_0', 'lambda_0p3', 'lambda_1', 'lambda_3', 'lambda_10', 'lambda_30', 'lambda_100', 'lambda_300', 'lambda_1000']
+configs = [item['id'] for item in manifest['configurations']]
+if not configs or len(set(configs)) != len(configs) or manifest['seeds'] != seeds:
+    raise ValueError('Invalid configuration or seed list')
+if len(decision_rows) != len(seeds) * len(configs) * 3738:
+    raise ValueError('Unexpected number of decisions')
 decisions = defaultdict(dict)  # (seed, config) -> qkey -> model
 seed_queries = defaultdict(set)
 for row in decision_rows:
     seed = int(row['seed'])
     key = (row['dataset'], row['split'], int(row['index']), row['prompt_sha256'])
+    if row['config'] not in configs or key in decisions[(seed, row['config'])]:
+        raise ValueError('Unknown configuration or duplicate decision')
     decisions[(seed, row['config'])][key] = row['model']
     seed_queries[seed].add(key)
 assert set(seed_queries) == set(seeds)
@@ -101,11 +120,23 @@ print('official records seen', loaded_records, 'heldout unique questions across 
 # Per-seed metrics for routed configurations and single-model baselines.
 config_seed = defaultdict(dict)
 model_seed = defaultdict(dict)
+oracle_seed = {}
 seed_record_counts = {}
 for seed in seeds:
     qkeys = sorted(seed_queries[seed])
     expected_records = sum(len(records_by_q[q]) for q in qkeys)
     seed_record_counts[seed] = expected_records
+    oracle_scores = defaultdict(list)
+    oracle_cost = 0.0
+    for q in qkeys:
+        score, cost = max(records_by_q[q].values(), key=lambda v: (v[0], -v[1]))
+        oracle_scores[q[0]].append(score)
+        oracle_cost += cost
+    oracle_seed[seed] = {
+        'avg_acc': mean(mean(oracle_scores[ds]) for ds in datasets),
+        'cost': oracle_cost,
+        'per_dataset': {ds: mean(oracle_scores[ds]) for ds in datasets},
+    }
 
     for config in configs:
         chosen = decisions[(seed, config)]
@@ -206,16 +237,26 @@ result = {
         'best_single': 'single model with highest five-seed macro AvgAcc across datasets; models covering all 10 datasets',
         'perf_gain': 'AvgAcc(best config)/AvgAcc(Best Single)-1',
         'cost_save': '1-Cost(least-cost config with AvgAcc>=AvgAcc(Best Single))/Cost(Best Single)',
-        'pareto_distance': 'mean over 9 seed-averaged configs of min L1 distance in min-max normalized (AvgAcc, cost) coordinates to locally constructed frontier',
-        'pareto_self_inclusive': 'S = our 9 configs + 13 single models (paper-style method-specific available S)',
-        'pareto_single_only_sensitivity': 'frontier constructed from 13 single models only, for sensitivity only',
+        'pareto_distance': f'mean over {len(configs)} seed-averaged configs of min L1 distance in min-max normalized (AvgAcc, cost) coordinates to locally constructed frontier',
+        'pareto_self_inclusive': f'S = our {len(configs)} configs + {len(models_pts)} single models (paper-style method-specific available S)',
+        'pareto_single_only_sensitivity': f'frontier constructed from {len(models_pts)} single models only, for sensitivity only',
+        'oracle': 'maximum score per question, minimum cost among ties; diagnostic only',
+    },
+    'decisions_sha256': manifest['decisions_sha256'],
+    'oracle': {
+        'avg_acc': mean(v['avg_acc'] for v in oracle_seed.values()),
+        'cost': mean(v['cost'] for v in oracle_seed.values()),
+        'per_dataset': {ds: mean(v['per_dataset'][ds] for v in oracle_seed.values()) for ds in datasets},
     },
     'source_records_loaded': loaded_records,
     'heldout_unique_prompt_groups_across_seeds': len(needed),
     'seed_record_counts': seed_record_counts,
     'configurations': config_global,
     'single_models': model_global,
-    'best_single': {'model': best_model, 'avg_acc': best_acc, 'cost': best_cost},
+    'best_single': {
+        'model': best_model, 'avg_acc': best_acc, 'cost': best_cost,
+        'per_seed': model_seed[best_model],
+    },
     'perf_gain': perf_gain,
     'perf_gain_config': best_config,
     'cost_save': cost_save,
@@ -226,6 +267,7 @@ result = {
 }
 OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 print('\n=== UNOFFICIAL LOCAL ESTIMATE ===')
+print(f"Oracle: AvgAcc={result['oracle']['avg_acc']*100:.2f}%  Cost=${result['oracle']['cost']:.2f}")
 print(f"Best Single: {best_model}  AvgAcc={best_acc*100:.2f}%  Cost=${best_cost:.2f}")
 print(f"Best router config: {best_config}  AvgAcc={max_acc*100:.2f}%  Cost=${config_global[best_config]['cost']:.2f}")
 print(f"PerfGain: {perf_gain*100:+.2f}%")

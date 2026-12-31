@@ -134,7 +134,7 @@ m^\ast = \arg\max_{m \in B_q}
 
 ### 能力与成本估计器
 
-对每个配置的模型，DaizongRouter 拟合两个独立的 Ridge 回归：
+使用默认的 `RouterHyperparameters` 时，DaizongRouter 对每个配置的模型拟合两个独立的 Ridge 回归：
 
 - **能力：** 直接预测训练集中观测到的、位于 `[0, 1]` 的得分。
 - **成本：** 预测 `log1p(1000 * cost_usd)`，选模前反变换为美元并截断在零。
@@ -159,6 +159,18 @@ m^\ast = \arg\max_{m \in B_q}
 | `knn_temperature` | `0.05` | 近邻相似度的 softmax 温度 |
 
 可以根据你的工作负载在构造 `RouterHyperparameters` 时覆盖这些默认值。
+
+### 可选的相对优势估计器
+
+从 `daizong_router` 导入 `AdvantageParameters`，把 `AdvantageParameters()` 作为
+`DaizongRouter` 的第二个参数，即可学习**同类题上哪个模型更占优势**。训练时先减去每道题
+所有可用模型的平均分，在相关答题格式间共享统计量，再结合嵌入、仅在训练侧拟合的 TF-IDF
+和文本结构，用核回归修正组内差异。`predict` 返回有界排序分（不是校准后的成功概率）和
+美元成本估计。`select` 根据训练题量，把成本惩罚乘以
+`(该格式题量 / 各格式平均题量) ** frequency_power`。设为 `frequency_power=0` 即可统一成本权重。
+
+此方法适合答题格式重复出现的离线任务，训练内存随最大分组的题量呈平方增长。
+未见过的格式使用全局训练均值。假设与评测协议见[方法说明](docs/Method.md)。
 
 ### 提示词特征
 

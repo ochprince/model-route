@@ -200,6 +200,31 @@ over frozen decisions and public records; it does not modify the router,
 decisions, ZIP or Issue draft. Official metrics are recomputed and verified by
 the benchmark maintainers.
 
+## Relative-advantage experiment
+
+The default command above reproduces the Ridge + neighbours run. To evaluate
+the [optional estimator](../../router/docs/Method.md) separately, start in
+`benchmark/llmrouterbench` after the same setup:
+
+```bash
+B="$(cd ../../../LLMRouterBench && pwd)"
+export PYTHONPATH=".:../../router:$B"
+work=/tmp/model-route-llmrouterbench-work
+"$B/.venv/bin/python" -m modelroute_bench.validate --benchmark-root "$B" --work-dir "$work"
+"$B/.venv/bin/python" -m modelroute_bench.run --method advantage \
+  --benchmark-root "$B" --work-dir "$work" --output results/advantage.csv
+"$B/.venv/bin/python" analysis/unofficial_estimate.py --benchmark-root "$B" \
+  --decisions results/advantage.csv --out results/advantage-estimate.json
+```
+
+`validate` uses only the intersection of the five **training** splits for
+supervision and five-fold development scoring. The frozen encoder cache is
+shared, but each fold refits the vocabulary, scaler, group counts and estimators.
+`run` fits the two predeclared presets independently in each outer split, then
+exports every cost weight in `ADVANTAGE_WEIGHTS`. The scorer verifies the CSV
+digest against the adjacent manifest before looking up scores and costs.
+Only compare configurations after averaging each across all five seeds.
+
 ## Actual local run
 
 - 168,210 rows = 5 seeds × 9 configurations × 3,738 held-out prompt groups per

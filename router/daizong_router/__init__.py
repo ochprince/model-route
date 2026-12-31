@@ -5,6 +5,7 @@ and cost prediction, and the routing decision. LLMRouterBench-specific data
 loading and export live outside this package.
 """
 
+from .advantage import AdvantageParameters
 from .features import (
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_EMBEDDING_REVISION,
@@ -18,6 +19,7 @@ from .router import DaizongRouter, RouterHyperparameters, RoutingQuery, Training
 __version__ = "0.1.0"
 
 __all__ = [
+    "AdvantageParameters",
     "DEFAULT_EMBEDDING_MODEL",
     "DEFAULT_EMBEDDING_REVISION",
     "DaizongRouter",

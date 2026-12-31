@@ -12,7 +12,8 @@ decision rule and learns the judge locally from each seed's training split:
 Capability and cost are separate ridge models learned on frozen sentence
 embeddings plus prompt-length features. An optional similarity-weighted
 nearest-neighbour component can be blended with the ridge predictions. The
-same seed produces the same fit; no test labels or costs enter this module.
+opt-in advantage estimator uses prompt-family priors and kernel residuals.
+No test labels or costs enter this module.
 """
 
 from __future__ import annotations
@@ -24,6 +25,8 @@ from typing import Mapping, Sequence
 import numpy as np
 from sklearn.linear_model import Ridge
 from sklearn.preprocessing import StandardScaler
+
+from .advantage import AdvantageEstimator, AdvantageParameters
 
 
 @dataclass(frozen=True)
@@ -76,13 +79,14 @@ class DaizongRouter:
     def __init__(
         self,
         model_names: Sequence[str],
-        hyperparameters: RouterHyperparameters = RouterHyperparameters(),
+        hyperparameters: RouterHyperparameters | AdvantageParameters = RouterHyperparameters(),
     ) -> None:
         self.model_names = tuple(model_names)
         if len(set(self.model_names)) != len(self.model_names) or not self.model_names:
             raise ValueError("model_names must be a non-empty unique sequence")
         self.hp = hyperparameters
         self._index = {name: index for index, name in enumerate(self.model_names)}
+        self._advantage: AdvantageEstimator | None = None
         self._score_models: list[Ridge] = []
         self._cost_models: list[Ridge] = []
         self._scaler: StandardScaler | None = None
@@ -107,9 +111,11 @@ class DaizongRouter:
         y_score = np.full((len(examples), width), np.nan, dtype=np.float64)
         y_cost = np.full((len(examples), width), np.nan, dtype=np.float64)
         for row, example in enumerate(examples):
-            if set(example.candidates) != set(example.scores) or set(example.scores) != set(example.costs):
+            if not example.candidates or set(example.candidates) != set(example.scores) or set(example.scores) != set(example.costs):
                 raise ValueError("Training candidate, score, and cost IDs differ")
             for model, score in example.scores.items():
+                if not math.isfinite(score) or not math.isfinite(example.costs[model]):
+                    raise ValueError("Training scores and costs must be finite")
                 y_score[row, self._index[model]] = float(score)
             for model, cost in example.costs.items():
                 y_cost[row, self._index[model]] = float(cost)
@@ -118,7 +124,14 @@ class DaizongRouter:
         if np.any(y_score[np.isfinite(y_score)] < 0) or np.any(y_cost[np.isfinite(y_cost)] < 0):
             raise ValueError("Scores and costs must be non-negative")
 
-        raw = self._feature_matrix([example.prompt for example in examples], embeddings)
+        prompts = [example.prompt for example in examples]
+        if isinstance(self.hp, AdvantageParameters):
+            if embeddings.ndim != 2 or not np.isfinite(embeddings).all():
+                raise ValueError("Expected a finite embedding matrix")
+            self._advantage = AdvantageEstimator(prompts, embeddings, y_score, y_cost, self.hp)
+            return self
+
+        raw = self._feature_matrix(prompts, embeddings)
         scaler = StandardScaler().fit(raw)
         x = scaler.transform(raw)
         score_models: list[Ridge] = []
@@ -187,8 +200,12 @@ class DaizongRouter:
         return est_score, est_cost
 
     def predict(self, prompts: Sequence[str], embeddings: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Return predicted (score, cost) matrices of shape (queries, candidates)."""
+        """Return score (relative for AdvantageParameters) and USD cost matrices."""
 
+        if self._advantage is not None:
+            if embeddings.ndim != 2 or len(embeddings) != len(prompts):
+                raise ValueError("Embedding shape does not match prompts")
+            return self._advantage.predict(prompts, embeddings)
         if not self._score_models or self._scaler is None:
             raise RuntimeError("fit() must be called before predict()")
         raw = self._feature_matrix(prompts, embeddings)
@@ -228,7 +245,8 @@ class DaizongRouter:
                 if model not in self._index:
                     raise ValueError(f"Query names a model outside the configured pool: {model}")
                 candidate_indices.append(self._index[model])
-            utilities = scores[row, candidate_indices] - cost_weight * costs[row, candidate_indices]
+            penalty = self._advantage.penalty(query.prompt) if self._advantage is not None else 1.0
+            utilities = scores[row, candidate_indices] - cost_weight * penalty * costs[row, candidate_indices]
             best = int(np.argmax(utilities))
             chosen = query.candidates[best]
             if chosen not in query.candidates:

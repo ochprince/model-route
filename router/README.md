@@ -150,7 +150,7 @@ do not pay for capability the request does not need.
 
 ### Capability and cost estimators
 
-For each configured model, DaizongRouter fits two separate Ridge regressions:
+With the default `RouterHyperparameters`, DaizongRouter fits two separate Ridge regressions for each configured model:
 
 - **Capability:** predicts the observed training score directly in `[0, 1]`.
 - **Cost:** predicts `log1p(1000 * cost_usd)`, inverted to USD and clipped at
@@ -178,6 +178,22 @@ The default `RouterHyperparameters` are:
 | `knn_temperature` | `0.05` | Softmax temperature for neighbour similarity |
 
 Override them when constructing `RouterHyperparameters` for your workload.
+
+### Optional relative-advantage estimator
+
+Pass `AdvantageParameters()` from `daizong_router` as the second argument to
+`DaizongRouter` to learn **which model has an edge** within each prompt format.
+The estimator subtracts the mean available score per training question, pools
+related response formats and fits kernel residuals from embeddings, training-only
+TF-IDF and text structure. `predict` returns bounded ranking scores (not calibrated
+probabilities) and USD estimates. `select` multiplies the cost penalty by
+`(format_count / mean_format_count) ** frequency_power`, using training counts
+only. Set `frequency_power=0` for equal cost weights across formats.
+
+This estimator targets offline workloads with recurring formats. It needs
+quadratic training memory in the size of the largest format group. Unseen
+formats use global training averages. See the [method notes](docs/Method.md)
+for the assumptions and the evaluation protocol.
 
 ### Prompt features
 

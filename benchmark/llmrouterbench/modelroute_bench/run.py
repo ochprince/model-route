@@ -16,6 +16,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import os
 import sys
 import time
@@ -26,6 +27,12 @@ from typing import Sequence
 import numpy as np
 
 CSV_FIELDS = ["seed", "config", "dataset", "split", "index", "prompt_sha256", "model"]
+LEGACY_WEIGHTS = "0,0.3,1,3,10,30,100,300,1000"
+# Predeclared operating points. Report all of them, not a per-seed winner.
+ADVANTAGE_WEIGHTS = {
+    "quality": "0,0.1,0.25,0.5,0.75,1,1.5,2,2.5,3,3.25,3.5,3.75,4",
+    "local": "0,0.1,0.5,1,2,2.5,2.75,3,3.25,3.5,3.75,4,5,8,15",
+}
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -33,7 +40,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--benchmark-root", type=Path, default=None)
     parser.add_argument("--config", default="config/baseline_config_performance_cost.yaml")
     parser.add_argument("--work-dir", type=Path, default=Path("/tmp/model-route-llmrouterbench-work"))
-    parser.add_argument("--output", type=Path, default=Path("results/decisions.csv"))
+    parser.add_argument("--method", choices=("ridge", "advantage"), default="ridge")
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--manifest", type=Path, default=None)
     parser.add_argument("--train-ratio", type=float, default=0.7)
     parser.add_argument("--seeds", default="42,999,2024,2025,3407")
@@ -47,8 +55,14 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--knn-k", type=int, default=160)
     parser.add_argument("--knn-weight", type=float, default=0.75)
     parser.add_argument("--knn-temperature", type=float, default=0.05)
-    parser.add_argument("--cost-weights", default="0,0.3,1,3,10,30,100,300,1000")
-    return parser.parse_args(argv)
+    parser.add_argument("--cost-weights")
+    args = parser.parse_args(argv)
+    if args.output is None:
+        name = "advantage.csv" if args.method == "advantage" else "decisions.csv"
+        args.output = Path("results") / name
+    if args.method == "advantage" and args.output.resolve() == Path("results/decisions.csv").resolve():
+        parser.error("Use a separate output for the advantage run")
+    return args
 
 
 def config_id(weight: float) -> str:
@@ -61,7 +75,7 @@ def parse_cost_weights(value: str) -> list[tuple[str, float]]:
     seen: set[str] = set()
     for part in value.split(","):
         weight = float(part.strip())
-        if weight < 0 or weight != weight:
+        if weight < 0 or not math.isfinite(weight):
             raise ValueError("Cost weights must be finite and non-negative")
         identifier = config_id(weight)
         if identifier in seen:
@@ -162,6 +176,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     # The evaluated router is an independent package outside modelroute_bench.
     from daizong_router import (
+        AdvantageParameters,
         DaizongRouter,
         RouterHyperparameters,
         RoutingQuery,
@@ -173,7 +188,26 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if tuple(seeds) != SEEDS:
         raise SystemExit("Seed list changed while importing the adaptor")
-    configs = parse_cost_weights(args.cost_weights)
+    if args.method == "advantage":
+        parameters = {
+            "quality": AdvantageParameters(),
+            "local": AdvantageParameters(score_alpha=18.0),
+        }
+        sweeps = {
+            preset: [(f"{preset}_{name}", weight)
+                     for name, weight in parse_cost_weights(args.cost_weights or weights)]
+            for preset, weights in ADVANTAGE_WEIGHTS.items()
+        }
+    else:
+        parameters = {"ridge": RouterHyperparameters(
+            score_alpha=args.score_alpha,
+            cost_alpha=args.cost_alpha,
+            knn_k=args.knn_k,
+            knn_weight=args.knn_weight,
+            knn_temperature=args.knn_temperature,
+        )}
+        sweeps = {"ridge": parse_cost_weights(args.cost_weights or LEGACY_WEIGHTS)}
+    configs = [pair for sweep in sweeps.values() for pair in sweep]
     config_path = Path(args.config)
     if not config_path.is_absolute():
         config_path = benchmark_root / config_path
@@ -197,13 +231,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     embedding_meta_path = cache_path.with_suffix(cache_path.suffix + ".json")
     embedding_meta = json.loads(embedding_meta_path.read_text(encoding="utf-8"))
 
-    hyperparameters = RouterHyperparameters(
-        score_alpha=args.score_alpha,
-        cost_alpha=args.cost_alpha,
-        knn_k=args.knn_k,
-        knn_weight=args.knn_weight,
-        knn_temperature=args.knn_temperature,
-    )
     all_rows: list[dict[str, object]] = []
     expected: dict[int, dict[str, dict]] = {}
     seed_summaries: list[dict[str, object]] = []
@@ -233,17 +260,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         train_embeddings = embed_prompts([item.prompt for item in training], digest_to_row, vectors)
         test_embeddings = embed_prompts([query.prompt for query in queries], digest_to_row, vectors)
 
-        router = DaizongRouter(loader.filters["models"], hyperparameters=hyperparameters)
-        router.fit(routing_training, train_embeddings)
-        scores, costs = router.predict(
-            [query.prompt for query in routing_queries], test_embeddings
-        )
-        if not (np.isfinite(scores).all() and np.isfinite(costs).all()):
-            raise ValueError(f"Non-finite prediction for seed {seed}")
-        if costs.min() < 0 or scores.min() < 0 or scores.max() > 1:
-            raise ValueError(f"Out-of-range prediction for seed {seed}")
-        for identifier, weight in configs:
-            selected = router.select(routing_queries, scores, costs, cost_weight=weight)
+        selections = {}
+        for preset, hp in parameters.items():
+            router = DaizongRouter(loader.filters["models"], hyperparameters=hp)
+            router.fit(routing_training, train_embeddings)
+            scores, costs = router.predict(
+                [query.prompt for query in routing_queries], test_embeddings
+            )
+            if not (np.isfinite(scores).all() and np.isfinite(costs).all()):
+                raise ValueError(f"Non-finite prediction for seed {seed}")
+            if costs.min() < 0 or scores.min() < 0 or scores.max() > 1:
+                raise ValueError(f"Out-of-range prediction for seed {seed}")
+            for identifier, weight in sweeps[preset]:
+                selections[identifier] = router.select(routing_queries, scores, costs, cost_weight=weight)
+        for identifier, selected in selections.items():
             if len(selected) != len(queries):
                 raise ValueError("Selection count mismatch")
             for query, model in zip(queries, selected):
@@ -296,7 +326,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             "distribution": "daizong-router",
             "version": router_version,
             "module": "daizong_router",
-            "method": "Trainable offline local judge derived from ModelRoute's cheapest-sufficient principle",
+            "method": ("Prompt-family advantage with kernel residuals and frequency-weighted cost"
+                       if args.method == "advantage" else
+                       "Trainable offline local judge derived from ModelRoute's cheapest-sufficient principle"),
         },
         "benchmark": {
             "repository": "https://github.com/ynulihao/LLMRouterBench",
@@ -314,7 +346,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         "distinct_prompt_groups": sum(len(digests) for digests in index_to_prompts.values()),
         "index_collisions_disambiguated_by_prompt_sha256": collisions,
         "embedding": embedding_meta,
-        "router_hyperparameters": asdict(hyperparameters),
+        "router_hyperparameters": (
+            asdict(parameters["ridge"]) if args.method == "ridge" else
+            {name: asdict(hp) for name, hp in parameters.items()}
+        ),
         "configurations": [
             {"id": identifier, "cost_weight": weight} for identifier, weight in configs
         ],
