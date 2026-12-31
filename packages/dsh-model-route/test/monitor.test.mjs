@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import {
 	aggregateRecords,
+	attributeRecordTiers,
 	curlForJudge,
 	buildRecentDelegations,
 	buildRecentRoutes,
@@ -23,6 +24,7 @@ import {
 	rangeSince,
 	resolveTier,
 } from "../lib/model.js";
+import { buildSnapshot } from "../lib/monitor.js";
 
 const usage = (input, output, cacheRead, cacheWrite) => ({ input, output, cacheRead, cacheWrite });
 
@@ -112,6 +114,89 @@ await check("tier map resolves primaries and fallbacks, and keeps ambiguity visi
 		sonnet: { provider: "a", model: "shared" },
 	});
 	assert.equal(resolveTier(ambiguous, "a", "shared"), null);
+});
+
+await check("calls behind a shared upstream model take the decision's tier", () => {
+	const now = Date.UTC(2026, 11, 31, 9, 0, 0);
+	const decisions = [{
+		at: now - 2000,
+		sessionId: "abcdef12",
+		tier: "haiku",
+		upstream: { provider: "aiapi", model: "shared" },
+	}];
+	const original = { at: now, sessionId: "session-abcdef12", tier: null, usage: { inputTokens: 1_000_000 } };
+	const [record] = attributeRecordTiers([original], decisions);
+	assert.equal(record.tier, "haiku");
+	assert.equal(original.tier, null, "the stored record is not mutated");
+	const data = aggregateRecords([record], PRICES, "all", now);
+	assert.equal(data.totals.comparableRequests, 1);
+	assert.equal(data.totals.comparableCost, 0.5);
+	assert.equal(data.totals.comparableOpusCost, 10);
+});
+
+await check("attribution keeps recorded tiers and leaves unmatched calls unknown", () => {
+	const now = Date.UTC(2026, 11, 31, 9, 0, 0);
+	const decisions = [{ at: now - 1000, sessionId: "aaaa0001", tier: "opus" }];
+	const [kept] = attributeRecordTiers([{ at: now, sessionId: "session-aaaa0001", tier: "sonnet" }], decisions);
+	assert.equal(kept.tier, "sonnet");
+	const [unknown] = attributeRecordTiers([{ at: now, sessionId: "session-bbbb0002", tier: null }], decisions);
+	assert.equal(unknown.tier, null);
+});
+
+await check("snapshot prices a shared-model call from its decision under auto prices", () => {
+	const now = Date.now();
+	const model = "deepseek-v4.1-flash-1214";
+	const tiers = {
+		opus: { provider: "aiapi", model, fallbacks: [] },
+		sonnet: { provider: "aiapi", model, fallbacks: [] },
+		haiku: { provider: "aiapi", model, fallbacks: [] },
+	};
+	const zeroPrices = {
+		opus: { input: 0, output: 0, cacheRead: 0 },
+		sonnet: { input: 0, output: 0, cacheRead: 0 },
+		haiku: { input: 0, output: 0, cacheRead: 0 },
+	};
+	const snapshot = buildSnapshot({
+		cfg: () => ({ currency: "USD", persist: false, prices: zeroPrices, autoPrices: true }),
+		store: {
+			records: () => [{
+				v: 1,
+				at: now,
+				sessionId: "session-abcdef12",
+				tier: null,
+				requestedModel: "auto",
+				usage: { inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+				finish: "ok",
+			}],
+		},
+		gateway: {
+			get: () => ({
+				found: true,
+				package: "@ochprince/dsh-model-route",
+				route: "model-route",
+				tiers,
+				tierMap: buildTierMap(tiers),
+				judge: { family: "jev", model: null },
+				log: { enabled: false, path: "" },
+			}),
+		},
+		range: "all",
+		configFile: null,
+		settings: { prices: zeroPrices, autoPrices: true },
+		decisions: [{
+			at: now - 2000,
+			sessionId: "abcdef12",
+			tier: "haiku",
+			source: "judge",
+			upstream: { provider: "aiapi", model },
+		}],
+		pending: null,
+	});
+	assert.equal(snapshot.priceSources.haiku.mode, "auto");
+	assert.equal(snapshot.prices.haiku.input, 0.14);
+	assert.equal(snapshot.totals.comparableRequests, 1);
+	assert.equal(snapshot.totals.comparableCost, 0.14);
+	assert.equal(snapshot.totals.comparableOpusCost, 0.14);
 });
 
 await check("aggregation filters by window and re-prices current history", () => {

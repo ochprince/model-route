@@ -585,6 +585,31 @@ export function matchDecisionForRecord(record, decisions) {
 	return best;
 }
 
+/**
+ * Fill missing call tiers from the gateway decision that produced each call.
+ *
+ * Route-only attribution cannot tell which tier served a provider/model shared
+ * by several tiers, so those calls record no tier and cost aggregation skips
+ * them. The routing decision already made that choice: match the call to its
+ * latest preceding decision in the same session and use that tier. A tier
+ * already recorded on the call stays authoritative, and a call with no
+ * matching decision remains unknown instead of being guessed.
+ */
+export function attributeRecordTiers(records, decisions) {
+	if (!Array.isArray(records)) return [];
+	if (!Array.isArray(decisions) || decisions.length === 0) return records;
+	let changed = false;
+	const attributed = records.map((record) => {
+		if (record === null || typeof record !== "object") return record;
+		if (normalizeTier(record.tier) !== null) return record;
+		const tier = normalizeTier(matchDecisionForRecord(record, decisions)?.tier);
+		if (tier === null) return record;
+		changed = true;
+		return { ...record, tier };
+	});
+	return changed ? attributed : records;
+}
+
 
 /** The tooltip fields derived from one decision record. */
 export function judgeFromDecision(decision, judge) {

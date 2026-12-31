@@ -18,6 +18,7 @@ import {
 	BUILTIN_FALLBACKS,
 	TIERS,
 	aggregateRecords,
+	attributeRecordTiers,
 	buildRecentDelegations,
 	buildRecentRoutes,
 	buildTierMap,
@@ -525,8 +526,12 @@ function buildSnapshot({ cfg, store, gateway, range, configFile, settings, decis
 	const generatedAt = Date.now();
 	const facts = gateway.get();
 	const effective = effectiveTierPrices(facts.tiers, settings.prices, settings.autoPrices, BUNDLED_PRICES.table, BUNDLED_PRICES.fallback);
-	const data = aggregateRecords(store.records(), effective.prices, range, generatedAt);
-	const recent = buildRecentRoutes(store.records(), decisions, data.prices, facts.judge, data.since, RECENT_LIMIT);
+	// A provider/model shared by several tiers resolves to no single tier, so
+	// the call's own tier stays empty. Fill it from the routing decision before
+	// pricing the call; otherwise those calls never become comparable.
+	const records = attributeRecordTiers(store.records(), decisions);
+	const data = aggregateRecords(records, effective.prices, range, generatedAt);
+	const recent = buildRecentRoutes(records, decisions, data.prices, facts.judge, data.since, RECENT_LIMIT);
 	const delegations = buildRecentDelegations(decisions, data.since, RECENT_LIMIT);
 	return {
 		ok: true,
