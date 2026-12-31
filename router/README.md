@@ -106,6 +106,24 @@ print(selected[0])
 The encoder cache must cover every prompt passed to `embed_prompts`; call
 `load_or_build_embeddings` for the prompt set needed by the application.
 
+## Method versions
+
+Choose a method with the second argument to `DaizongRouter`, then fit a fresh
+instance. All three versions use the same training records and inference API.
+
+- **V3 · `specialist`**: `AdvantageParameters(specialist_weight=1.0)` uses
+  format-specific corrections (`expert`). The `blend` preset mixes them
+  equally with V2 and changes the cost weighting:
+  `AdvantageParameters(specialist_weight=0.5, frequency_power=2.0)`.
+- **V2 · `advantage`**: `AdvantageParameters()` learns relative scores within
+  prompt formats (`quality`). Set `score_alpha=18.0` for the `local` preset.
+- **V1 · `ridge`** (default): `RouterHyperparameters()` blends per-model
+  Ridge regressions with outcomes from similar prompts.
+
+See the [source tags and reports](../README.md#daizongrouter-method-history)
+and [evaluation notes](docs/Method.md). The method numbers are independent
+of the Python package version.
+
 ## Core API
 
 | Object | Role |
@@ -114,19 +132,21 @@ The encoder cache must cover every prompt passed to `embed_prompts`; call
 | `TrainingQuestion(prompt, candidates, scores, costs)` | Supervised training input for one prompt |
 | `RoutingQuery(prompt, candidates)` | Inference input containing no scores, costs, or labels |
 | `RouterHyperparameters(...)` | Immutable estimator and neighbour parameters |
+| `AdvantageParameters(...)` | Relative-advantage, specialist and cost-weighting parameters |
 | `load_or_build_embeddings(prompts, cache_path, ...)` | Frozen prompt encoding with optional content-addressed caching |
 | `embed_prompts(prompts, digest_to_row, vectors)` | Select cached vectors for a list of prompts |
 | `prompt_digest(text)`, `unique_prompts(prompts)` | Deterministic prompt hashing and deduplication helpers |
 
 `router.fit(training_questions, training_embeddings)` is called once per router
 instance. `router.predict(prompts, embeddings)` returns two matrices shaped
-`(queries, model_names)`: predicted expected score and predicted USD cost.
+`(queries, model_names)`: relative ranking score (V3/V2) or expected score (V1),
+and predicted USD cost.
 `router.select(queries, scores, costs, cost_weight)` masks each row to that
 query's eligible candidates and returns one model ID per query.
 
 ## How routing works
 
-For an eligible model \(m\), DaizongRouter estimates expected task capability
+For an eligible model \(m\), the default method estimates expected task capability
 \(\hat p_m \in [0,1]\) and realized cost in USD \(\hat c_m\). It selects:
 
 \[

@@ -45,8 +45,16 @@ split, score and cost from each JSON record rather than directory names.
 
 ## Evaluated router configuration
 
-The evaluated object and its full method description live in
-[`router/README.md`](../../router/README.md). For this frozen run:
+The current runner supports three [method versions](../../router/README.md#method-versions).
+Each writes a separate decision file and matching manifest under `results/`:
+
+- **V3** · [`--method specialist`](#format-specialists) → `specialist.csv` (`expert`, `blend`).
+- **V2** · [`--method advantage`](#relative-advantage-experiment) → `advantage.csv` (`quality`, `local`).
+- **V1** · `--method ridge` (default) → `decisions.csv` (Ridge + neighbours).
+
+The frozen configuration below and the [original run](#actual-local-run) refer
+to V1. Use the [source tags](../../README.md#daizongrouter-method-history) to
+inspect historical code; the V1 runner predates the `--method` option.
 
 - Evaluated router: **DaizongRouter**, distribution `daizong-router==0.1.0`,
   module `daizong_router`.

@@ -148,6 +148,27 @@ Yes. The gateway alone is enough; configuration is plain YAML.
 No. Judgment is pluggable: JEV, StartLux, or any chat model reached through a registered provider
 route.
 
+## DaizongRouter method history
+
+[DaizongRouter](router/README.md) is a trainable Python router, separate from the
+Harness gateway above. The tags below identify algorithm snapshots, not package
+releases or submission archives. The current [benchmark runner](benchmark/llmrouterbench/README.md)
+can reproduce all three methods.
+
+- **V3 · Format specialists** — `daizong-method-v3` (`2be0d34`). Blend the V2
+  estimate with character, full-context code and dialogue features to capture
+  signals the general estimator misses. [Specialist report](benchmark/llmrouterbench/analysis/specialist-estimate.json)
+- **V2 · Relative advantage** — `daizong-method-v2` (`e3afb15`). Subtract each
+  question's mean score so the router learns which model has an edge within
+  a prompt format. [Advantage report](benchmark/llmrouterbench/analysis/advantage-estimate.json)
+- **V1 · Ridge + neighbours** — `daizong-method-v1` (`890ea01`). Predict each
+  model's score and cost from the prompt and similar training questions.
+  This is the default. [Baseline report](benchmark/llmrouterbench/analysis/unofficial-estimate.md)
+
+Use `--method specialist`, `--method advantage` or `--method ridge` in the
+current runner. The [method notes](router/docs/Method.md) compare the unofficial
+five-seed results at a common budget and distinguish peak accuracy from cost savings.
+
 ## Documentation
 
 - [Judge prompt](docs/judge-prompt.md) — what the judge receives, how it decides, what it returns

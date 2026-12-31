@@ -138,6 +138,22 @@ route_tier(task="重构调度层", context="只改 crates/scheduler，保持公�
 **必须用 JEV 吗？**
 不必。判定可插拔：JEV、StartLux，或经由已注册 provider 路由的任意 chat 模型。
 
+## DaizongRouter 算法迭代记录
+
+[DaizongRouter](router/README.zh.md) 是独立于上述 Harness 网关的可训练 Python 路由器。
+以下标签标记算法源码快照，不代表软件包版本或提交包版本。当前的
+[评测工具](benchmark/llmrouterbench/README.md) 可以复现全部三版。
+
+- **V3 · 分题型专家** — `daizong-method-v3`（`2be0d34`）。在 V2 的基础上融合字符、
+  全文代码结构和对话意图特征，补充通用估计器遗漏的信号。[专家版报告](benchmark/llmrouterbench/analysis/specialist-estimate.json)
+- **V2 · 相对优势** — `daizong-method-v2`（`e3afb15`）。减去每道题的候选模型平均分，
+  在相同题型内学习哪个模型更占优势。[相对优势报告](benchmark/llmrouterbench/analysis/advantage-estimate.json)
+- **V1 · Ridge + 近邻** — `daizong-method-v1`（`890ea01`）。根据题面和相似训练题，
+  分别预测每个模型的得分与成本。这是默认方案。[基线报告](benchmark/llmrouterbench/analysis/unofficial-estimate.md)
+
+在当前评测工具中分别使用 `--method specialist`、`--method advantage` 或 `--method ridge`。
+[方法说明](router/docs/Method.md) 按相同预算对比五个种子的非官方回放结果，并区分最高准确率和最高节省率。
+
 ## 文档
 
 - [判定提示词](docs/judge-prompt.zh.md) — 判定模型收到什么、按什么原则判断、返回什么

@@ -96,6 +96,20 @@ print(selected[0])
 传给 `embed_prompts` 的每条提示词都必须存在于编码缓存中；调用
 `load_or_build_embeddings` 时应传入应用所需的完整提示词集合。
 
+## 算法迭代记录
+
+通过 `DaizongRouter` 的第二个参数选择算法，再拟合新实例。三版共用相同的训练数据格式和推理 API。
+
+- **V3 · `specialist`**：`AdvantageParameters(specialist_weight=1.0)` 使用分题型专家修正（`expert`）。
+  `blend` 预设将专家与 V2 的修正等权混合，同时调整成本权重：
+  `AdvantageParameters(specialist_weight=0.5, frequency_power=2.0)`。
+- **V2 · `advantage`**：`AdvantageParameters()` 在同一题型内学习模型的相对得分（`quality`）。
+  设为 `score_alpha=18.0` 即对应 `local` 预设。
+- **V1 · `ridge`**（默认）：`RouterHyperparameters()` 融合各模型的 Ridge 回归结果和相似题目的观测值。
+
+详见[源码标签及报告](../README.zh.md#daizongrouter-算法迭代记录)和[评测说明](docs/Method.md)。
+算法版本号与 Python 包版本号相互独立。
+
 ## 核心 API
 
 | 对象 | 作用 |
@@ -104,18 +118,19 @@ print(selected[0])
 | `TrainingQuestion(prompt, candidates, scores, costs)` | 一条提示词的监督训练输入 |
 | `RoutingQuery(prompt, candidates)` | 不含分数、成本或标签的推理输入 |
 | `RouterHyperparameters(...)` | 不可变的估计器与近邻参数 |
+| `AdvantageParameters(...)` | 相对优势、分题型专家和成本加权参数 |
 | `load_or_build_embeddings(prompts, cache_path, ...)` | 冻结提示词编码，并可选按内容寻址缓存 |
 | `embed_prompts(prompts, digest_to_row, vectors)` | 为提示词列表选取缓存向量 |
 | `prompt_digest(text)`、`unique_prompts(prompts)` | 确定性提示词哈希与去重工具 |
 
 每个路由器实例调用一次 `router.fit(training_questions, training_embeddings)`。
 `router.predict(prompts, embeddings)` 返回两个形状为 `(queries, model_names)` 的矩阵：
-预测期望得分和预测美元成本。`router.select(queries, scores, costs, cost_weight)` 会按每条
-查询的可用候选做掩码，并为每条查询返回一个模型 ID。
+相对排序分（V3/V2）或期望得分（V1），以及预测美元成本。
+`router.select(queries, scores, costs, cost_weight)` 只在每条查询的可用候选中选择，并返回一个模型 ID。
 
 ## 路由方式
 
-对可用模型 \(m\)，DaizongRouter 估计期望任务能力 \(\hat p_m \in [0,1]\) 和美元实际成本
+对可用模型 \(m\)，默认方法估计期望任务能力 \(\hat p_m \in [0,1]\) 和美元实际成本
 \(\hat c_m\)，并选择：
 
 \[
