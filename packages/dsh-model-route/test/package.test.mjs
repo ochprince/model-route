@@ -43,6 +43,22 @@ assert.ok(existsSync(new URL(zh.meta.detail, root)));
 assert.ok(existsSync(new URL(en.meta.detail, root)));
 assert.ok(icon.startsWith("<svg") && icon.includes("</svg>"));
 assert.ok(statSync(new URL("icon.svg", root)).size < 256 * 1024);
+// The bundle icon and the in-app cost monitor mark are one drawing: the SVG
+// artwork reuses every MonitorIcon path verbatim, so the two cannot drift.
+assert.match(icon, /viewBox="0 0 24 24"/);
+for (const d of [
+	"M4 19.5V5.5",
+	"M4 19.5h16",
+	"M7.2 16v-3.4",
+	"M12 16V9.2",
+	"M16.8 16V6.9",
+	"M7.2 10.4 12 7.2l4.8-2.7",
+]) {
+	assert.ok(icon.includes(`d="${d}"`), `plugin icon reuses the monitor path ${d}`);
+	assert.ok(client.includes(`d: "${d}"`), `monitor icon draws the shared path ${d}`);
+}
+assert.match(icon, /<circle cx="16\.8" cy="4\.5" r="1\.1"/);
+assert.match(client, /h\("circle", \{ cx: 16\.8, cy: 4\.5, r: 1\.1/);
 
 assert.match(client, /window\.__ModuleLoader__\.load/);
 assert.match(client, /id: "@ochprince\/dsh-model-route"/);
