@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "ModelRoute",
+    "description": "Routes each turn to the cheapest capable model tier, adds a delegation tool, and shows Opus/Sonnet/Haiku usage and savings in the right sidebar.",
+    "detail": "docs/DETAIL.md"
+  }
+}

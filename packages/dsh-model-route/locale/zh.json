@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "ModelRoute 智能模型路由",
+    "description": "按每轮任务选择最便宜且够用的模型档位，提供委派选模工具，并在右栏展示 Opus/Sonnet/Haiku 用量与成本节省。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

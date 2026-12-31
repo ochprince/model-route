@@ -14,7 +14,6 @@ import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSyn
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import z from "@deepseek-ai/schemastery";
 import {
 	BUILTIN_FALLBACKS,
 	TIERS,
@@ -30,48 +29,17 @@ import {
 	normalizeRange,
 	normalizeTier,
 	normalizeUsage,
-	priceTemplatePatch,
 	resolveModelPrice,
 	resolveTier,
 } from "./model.js";
-export const name = "model-route-monitor";
-export const inject = ["llm"];
 
 const NS = "model-route-monitor";
-const GATEWAY_PACKAGE = "@jiangshilong/dsh-llm-model-route";
+const GATEWAY_PACKAGE = "@ochprince/dsh-model-route";
 const SNAPSHOT_PATH = "/model-route-monitor/snapshot";
-const OPEN_CONFIG_PATH = "/model-route-monitor/open-config";
 const PREVIEW_PATH = "/model-route-monitor/preview";
 const FILE_MAX_BYTES = 8 * 1024 * 1024;
 const RECENT_LIMIT = 24;
 const GATEWAY_CACHE_MS = 2500;
-
-const PriceSchema = z.object({
-	input: z.number().default(0).description("每百万输入 token 的单价"),
-	output: z.number().default(0).description("每百万输出 token 的单价"),
-	cacheRead: z.number().default(0).description("每百万缓存命中输入 token 的单价"),
-});
-
-const Config = z.object({
-	gatewayPackage: z.string().default(GATEWAY_PACKAGE)
-		.description("要监控的网关插件包名；用于从 profile 配置中读取档位到上游模型的映射"),
-	gatewayRoute: z.string().default("model-route")
-		.description("读不到网关配置时使用的 provider 路由名"),
-	prices: z.dict(PriceSchema).default({}).volatile()
-		.description("手动模式的三档单价（每百万 token）；0 表示未配置。开启 autoPrices 时被自动价格覆盖"),
-	currency: z.string().default("USD").description("单价与金额的货币代码"),
-	autoPrices: z.boolean().default(true).volatile()
-		.description("按内置价格表自动匹配当前档位模型；关闭后使用 prices 中的手动单价"),
-	persist: z.boolean().default(true).description("把调用记录追加到 $DSH_HOME/logs/model-route-monitor.jsonl"),
-	maxRecords: z.number().default(5000).description("内存与文件中保留的调用记录上限"),
-});
-
-/** A finite non-negative integer inside a bound. */
-function boundedInteger(value, fallback, min, max) {
-	const number = typeof value === "number" ? value : Number(value);
-	if (!Number.isFinite(number)) return fallback;
-	return Math.max(min, Math.min(max, Math.floor(number)));
-}
 
 /**
  * Resolve the `{baseURL, api, apiKeyEnv}` of one provider route from the pi-ai
@@ -106,13 +74,11 @@ function judgeEndpointOf(editor, provider) {
 /** Read the reactive config proxy into plain values. */
 function readConfig(raw) {
 	return {
-		gatewayPackage: cleanString(raw?.gatewayPackage) || GATEWAY_PACKAGE,
-		gatewayRoute: cleanString(raw?.gatewayRoute) || "model-route",
 		prices: normalizePrices(raw?.prices),
-		currency: cleanString(raw?.currency) || "USD",
+		currency: "USD",
 		autoPrices: raw?.autoPrices !== false,
-		persist: raw?.persist !== false,
-		maxRecords: boundedInteger(raw?.maxRecords, 5000, 100, 50000),
+		persist: true,
+		maxRecords: 5000,
 	};
 }
 
@@ -181,14 +147,13 @@ function createGatewayReader(ctx, cfg, logger) {
 		cachedAt = 0;
 	};
 	const get = () => {
-		const current = cfg();
 		const now = Date.now();
-		if (cached !== null && cached.requestedPackage === current.gatewayPackage && now - cachedAt < GATEWAY_CACHE_MS) return cached;
+		if (cached !== null && now - cachedAt < GATEWAY_CACHE_MS) return cached;
 		const fallback = {
 			found: false,
-			package: current.gatewayPackage,
-			requestedPackage: current.gatewayPackage,
-			route: current.gatewayRoute,
+			package: GATEWAY_PACKAGE,
+			requestedPackage: GATEWAY_PACKAGE,
+			route: "model-route",
 			tiers: {},
 			tierMap: new Map(),
 			judge: { family: "jev", model: null },
@@ -204,7 +169,7 @@ function createGatewayReader(ctx, cfg, logger) {
 			const rows = editor.configuration();
 			const row = (Array.isArray(rows) ? rows : []).find((candidate) => {
 				const options = candidate?.entry?.options ?? {};
-				return options.name === current.gatewayPackage || options.id === "llm-model-route";
+				return options.name === GATEWAY_PACKAGE || options.id === "llm-model-route";
 			});
 			if (row === undefined) {
 				cached = fallback;
@@ -219,13 +184,13 @@ function createGatewayReader(ctx, cfg, logger) {
 				...objectOf(row.entry?.options?.config),
 			};
 			const tiers = readTiers(config.tiers);
-			const route = cleanString(config.route) || current.gatewayRoute;
+			const route = cleanString(config.route) || "model-route";
 			const family = cleanString(config.enableRouter) === "startlux" ? "startlux" : "jev";
 			const router = objectOf(objectOf(config.router)[family]);
 			cached = {
 				found: true,
-				package: current.gatewayPackage,
-				requestedPackage: current.gatewayPackage,
+				package: GATEWAY_PACKAGE,
+				requestedPackage: GATEWAY_PACKAGE,
 				route,
 				tiers,
 				tierMap: buildTierMap(tiers),
@@ -445,64 +410,6 @@ function respondJson(res, status, payload) {
 	res.end(JSON.stringify(payload));
 }
 
-/** Read a bounded JSON request body. */
-async function readJsonBody(req, limit = 64 * 1024) {
-	let size = 0;
-	const chunks = [];
-	for await (const chunk of req) {
-		size += chunk.length;
-		if (size > limit) throw new Error("request body too large");
-		chunks.push(chunk);
-	}
-	const text = Buffer.concat(chunks).toString("utf8");
-	return text.trim() === "" ? {} : JSON.parse(text);
-}
-
-/** The active profile patch that persists this plugin's config. */
-function profilePatchPath(ctx) {
-	try {
-		const editor = ctx.get("configEditor");
-		const path = editor?.documentPath;
-		if (typeof path === "string" && path.trim() !== "") return path;
-	} catch {
-		// fall through to the profile directory
-	}
-	const dir = cleanString(process.env.DSH_PROFILE_DIR);
-	return dir === "" ? null : join(dir, "cordis.patch.yml");
-}
-
-/**
- * Make sure the profile row contains a complete prices template before the
- * user opens it in an editor, so "open config" lands on fields to fill rather
- * than an empty row.
- */
-async function ensurePriceTemplate(ctx) {
-	const editor = ctx.get("configEditor");
-	if (editor === undefined || typeof editor.entries !== "function" || typeof editor.edit !== "function") {
-		return { changed: false, error: "config editor unavailable" };
-	}
-	const entry = (editor.entries() ?? []).find((candidate) => {
-		const id = candidate?.options?.id;
-		return id === "model-route-monitor" || id === "include:model-route-monitor";
-	});
-	if (entry === undefined) return { changed: false, error: "monitor entry not found" };
-	// The bundle's own patch row is not the profile override the user opens.
-	// Even when schema defaults already supply zeros, make sure the profile
-	// patch gets an explicit row so the file has prices to edit.
-	let hasProfileOverride = false;
-	try {
-		const row = (editor.configuration?.() ?? []).find((candidate) => candidate?.entry?.options?.id === entry.options.id);
-		hasProfileOverride = row?.override !== null && typeof row?.override === "object" && row.override.prices !== undefined;
-	} catch {
-		hasProfileOverride = false;
-	}
-	const current = objectOf(entry?.options?.config);
-	if (hasProfileOverride && priceTemplatePatch(current) === null) return { changed: false };
-	await editor.edit(entry, (raw) => priceTemplatePatch(objectOf(raw)) ?? objectOf(raw));
-	invalidateLivePrices(ctx);
-	return { changed: true };
-}
-
 const BUNDLED_PRICES = (() => {
 	try {
 		const file = fileURLToPath(new URL("../data/prices.json", import.meta.url));
@@ -542,8 +449,8 @@ function liveMonitorSettings(ctx, cfg) {
 		const editor = ctx.get("configEditor");
 		if (editor !== undefined && typeof editor.configuration === "function") {
 			const row = (editor.configuration() ?? []).find((candidate) => {
-				const id = candidate?.entry?.options?.id;
-				return id === "model-route-monitor" || id === "include:model-route-monitor";
+				const options = candidate?.entry?.options ?? {};
+				return options.id === "llm-model-route" || options.name === GATEWAY_PACKAGE;
 			});
 			if (row !== undefined) {
 				const merged = { ...objectOf(row.inherited), ...objectOf(row.override), ...objectOf(row.entry?.options?.config) };
@@ -802,10 +709,9 @@ function apply(ctx, config) {
 				try {
 					const url = new URL(req.url ?? SNAPSHOT_PATH, "http://localhost");
 					const range = normalizeRange(url.searchParams.get("range") ?? "all");
-					const configFile = profilePatchPath(ctx);
 					const decisions = await decisionReader.get();
 					respondJson(res, 200, buildSnapshot({
-						cfg, store, gateway, range, configFile,
+						cfg, store, gateway, range, configFile: null,
 						settings: liveMonitorSettings(ctx, cfg),
 						decisions,
 						pending: observer.liveCalls(),
@@ -839,63 +745,7 @@ function apply(ctx, config) {
 			},
 		}), "model-route-monitor: standalone preview");
 
-		webCtx.effect(() => webCtx.webServer.register({
-			kind: "exact",
-			path: OPEN_CONFIG_PATH,
-			handler: async (req, res) => {
-				if (req.method !== "POST") {
-					res.writeHead(405, { allow: "POST" });
-					res.end();
-					return;
-				}
-				if (String(req.headers["sec-fetch-site"] ?? "") === "cross-site"
-					|| !String(req.headers["content-type"] ?? "").includes("application/json")) {
-					respondJson(res, 403, { ok: false, error: "same-origin JSON requests only" });
-					return;
-				}
-				try {
-					await readJsonBody(req);
-				} catch (error) {
-					respondJson(res, 400, { ok: false, error: String(error?.message ?? error) });
-					return;
-				}
-				let template = { changed: false };
-				try {
-					template = await ensurePriceTemplate(ctx);
-				} catch (error) {
-					template = { changed: false, error: String(error?.message ?? error) };
-				}
-				const path = profilePatchPath(ctx);
-				let opened = false;
-				let openError = null;
-				if (path === null) {
-					openError = "profile patch path unavailable";
-				} else {
-					try {
-						const desktopFiles = ctx.get("desktopFiles");
-						if (desktopFiles !== undefined && typeof desktopFiles.open === "function"
-							&& typeof desktopFiles.canOpen === "function" && desktopFiles.canOpen() === true) {
-							await desktopFiles.open({ path }, new AbortController().signal);
-							opened = true;
-						} else {
-							openError = "native desktop opener unavailable";
-						}
-					} catch (error) {
-						openError = String(error?.message ?? error);
-					}
-				}
-				respondJson(res, 200, {
-					ok: true,
-					opened,
-					path,
-					template: template.changed === true,
-					templateError: template.error ?? null,
-					openError,
-				});
-			},
-		}), "model-route-monitor: open config route");
-
 	});
 }
 
-export { Config, apply, readConfig, readTiers, readRecord, buildSnapshot, ensurePriceTemplate, SNAPSHOT_PATH, OPEN_CONFIG_PATH, PREVIEW_PATH };
+export { apply as monitorApply, readConfig, readTiers, readRecord, buildSnapshot, SNAPSHOT_PATH, PREVIEW_PATH };

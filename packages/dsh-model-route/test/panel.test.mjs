@@ -27,7 +27,7 @@ globalThis.window = {
 new Function(source)();
 
 assert.ok(captured, "bundle must register via window.__ModuleLoader__.load");
-assert.equal(captured.id, "@jiangshilong/dsh-client-ui-model-route");
+assert.equal(captured.id, "@ochprince/dsh-model-route");
 
 const reactStub = {
 	Fragment: Symbol("fragment"),
@@ -36,6 +36,13 @@ const reactStub = {
 	useCallback: (fn) => fn,
 	useMemo: (fn) => fn(),
 	useRef: (value) => ({ current: value }),
+	createElement: (type, props, ...children) => ({
+		type,
+		props: {
+			...(props ?? {}),
+			...(children.length === 0 ? {} : { children: children.length === 1 ? children[0] : children }),
+		},
+	}),
 };
 const jsxStub = {
 	jsxs: (type, props) => ({ type, props }),
@@ -51,7 +58,6 @@ const primitivesStub = {
 const requireStub = (spec) => {
 	if (spec === "react") return reactStub;
 	if (spec === "react/jsx-runtime") return jsxStub;
-	if (spec === "@deepseek-ai/dsh-client-ui-primitives") return primitivesStub;
 	throw new Error(`unexpected require: ${spec}`);
 };
 
@@ -70,6 +76,9 @@ assert.deepEqual(exports.inject, [
 	"remote:models",
 	"remote:credentials",
 	"configForms",
+	"locale",
+	"sidebarRightTabs",
+	"sidebarRight",
 ]);
 assert.equal(typeof exports.apply, "function");
 ok("client plugin exports the inject/apply contract");
@@ -101,6 +110,19 @@ const ctx = {
 		},
 	},
 	configForms: { get: () => null },
+	effect(fn) {
+		return fn();
+	},
+	locale: {
+		register() {
+			return () => {};
+		},
+		bind() {
+			return (key) => key;
+		},
+	},
+	sidebarRightTabs: { register: () => () => {} },
+	sidebarRight: { openTab() {} },
 	on(event, listener) {
 		remoteListeners.set(`ctx:${event}`, listener);
 		return () => {
@@ -109,7 +131,7 @@ const ctx = {
 	},
 };
 exports.apply(ctx);
-assert.equal(registrations.length, 1);
+assert.equal(registrations.length, 5);
 assert.equal(registrations[0].slotName, "settings.models.provider-card");
 assert.equal(registrations[0].descriptor.name, "settings.models.provider-card");
 assert.equal(registrations[0].descriptor.key, "llm-model-route");
@@ -200,7 +222,8 @@ ok("panel only renders on the model-route card");
 	assert.match(joined, /判定模型/);
 	assert.ok(plain.includes("代理（可选）"), "the proxy section renders");
 	assert.equal(joined.includes("协议"), false, "no protocol selector remains");
-	assert.ok(plain.indexOf("代理（可选）") > plain.indexOf("辅助调用"), "the proxy sits below the auxiliary tiers");
+	assert.equal(joined.includes("辅助调用"), false, "auxiliary tiers stay on their defaults");
+	assert.ok(plain.indexOf("代理（可选）") > plain.indexOf("档位"), "the proxy sits below the tier mappings");
 	assert.ok(plain.includes("设置"), "a collapsed proxy offers a setup button");
 	assert.equal(plain.includes("HTTP(S) 代理地址"), false, "the proxy field starts collapsed");
 	assert.equal(joined.includes("默认直连"), false, "a collapsed proxy adds no explanatory copy");

@@ -6,10 +6,11 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "test": "node packages/dsh-llm-model-route/test/smoke.mjs",
-    "test:panel": "node packages/dsh-client-ui-model-route/test/bundle.test.mjs",
-    "test:monitor": "node packages/dsh-model-route-monitor/test/monitor.test.mjs",
-    "test:all": "npm run test && npm run test:panel && npm run test:monitor"
+    "test": "node packages/dsh-model-route/test/smoke.mjs",
+    "test:panel": "node packages/dsh-model-route/test/panel.test.mjs",
+    "test:monitor": "node packages/dsh-model-route/test/monitor.test.mjs",
+    "test:package": "node packages/dsh-model-route/test/package.test.mjs",
+    "test:all": "npm run test && npm run test:panel && npm run test:monitor && npm run test:package"
   },
   "engines": {
     "node": ">=20"

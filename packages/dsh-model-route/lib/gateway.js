@@ -141,6 +141,11 @@ const LogSchema = z.object({
 	maxBytes: z.number().default(16 * 1024 * 1024).description("单文件上限，超过后轮转为 .1"),
 	previewChars: z.number().default(400).description("route 行记录的待判定用户消息预览长度（0 = 不记内容）"),
 });
+const PriceSchema = z.object({
+	input: z.number().default(0).description("每百万输入 token 的单价"),
+	output: z.number().default(0).description("每百万输出 token 的单价"),
+	cacheRead: z.number().default(0).description("每百万缓存命中输入 token 的单价"),
+});
 const DelegateSchema = z.object({
 	enabled: z.boolean().default(true)
 		.description("注册 route_tier 工具：委派子智能体前，为这个子任务选择模型"),
@@ -177,6 +182,10 @@ const Config = z.object({
 	delegate: DelegateSchema.default({}).volatile(),
 	cache: CacheSchema.default({}).volatile(),
 	log: LogSchema.default({}).volatile(),
+	prices: z.dict(PriceSchema).default({}).volatile()
+		.description("成本监控的手动档位单价（USD/百万 token）；自动价格模式下被内置价格表覆盖"),
+	autoPrices: z.boolean().default(true).volatile()
+		.description("按内置价格表自动匹配档位模型单价；关闭后使用 prices"),
 	logDecisions: z.boolean().default(true).description("把每次路由决策写入日志（联调用）"),
 });
 //#endregion
@@ -946,4 +955,4 @@ function apply(ctx, config) {
 
 //#endregion
 
-export { Config, apply, inject, name, TierGatewayAdapter };
+export { Config, apply as gatewayApply, inject, name, TierGatewayAdapter };
