@@ -190,6 +190,12 @@ probabilities) and USD estimates. `select` multiplies the cost penalty by
 `(format_count / mean_format_count) ** frequency_power`, using training counts
 only. Set `frequency_power=0` for equal cost weights across formats.
 
+`AdvantageParameters(specialist_weight=1.0)` uses character features for
+short option lists and confidence-formatted answers, full-context code
+statistics for patches, and intent cues for dialogues. It also shrinks local
+corrections for long option lists. Values between `0` (default) and `1` blend
+the general and specialized corrections without changing the USD estimates.
+
 This estimator targets offline workloads with recurring formats. It needs
 quadratic training memory in the size of the largest format group. Unseen
 formats use global training averages. See the [method notes](docs/Method.md)

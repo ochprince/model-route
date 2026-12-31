@@ -10,7 +10,6 @@ from sklearn.model_selection import StratifiedKFold
 from daizong_router import (
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_EMBEDDING_REVISION,
-    AdvantageParameters,
     DaizongRouter,
     RouterHyperparameters,
     RoutingQuery,
@@ -20,14 +19,38 @@ from daizong_router import (
 )
 
 from .adaptor import SEEDS, adapt, load_track, make_training_examples
-from .run import ADVANTAGE_WEIGHTS, LEGACY_WEIGHTS, parse_cost_weights
+from .run import LEGACY_WEIGHTS, parse_cost_weights, presets
+
+
+def evaluate(dev, vectors, loader, hp, weights, seed):
+    """Collect one out-of-fold decision per question and operating point."""
+    datasets = np.array([row.dataset for row in dev])
+    models = loader.filters["models"]
+    folds = StratifiedKFold(5, shuffle=True, random_state=seed)
+    routed = {key: np.full(len(dev), np.nan) for key, _ in weights}
+    for fit_ids, val_ids in folds.split(vectors, datasets):
+        training = [
+            TrainingQuestion(r.prompt, r.candidates, r.scores, r.costs)
+            for r in (dev[i] for i in fit_ids)
+        ]
+        queries = [RoutingQuery(dev[i].prompt, dev[i].candidates) for i in val_ids]
+        router = DaizongRouter(models, hp).fit(training, vectors[fit_ids])
+        pred = router.predict([q.prompt for q in queries], vectors[val_ids])
+        for key, weight in weights:
+            decisions = router.select(queries, *pred, cost_weight=weight)
+            routed[key][val_ids] = [dev[i].scores[m] for i, m in zip(val_ids, decisions, strict=True)]
+    return np.array([
+        np.mean([values[datasets == ds].mean() for ds in loader.filters["datasets"]])
+        for values in routed.values()
+    ])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--benchmark-root", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
-    parser.add_argument("--fold-seed", type=int, default=517)
+    parser.add_argument("--fold-seed", type=int, nargs="+", default=[517])
+    parser.add_argument("--method", choices=("advantage", "specialist"), default="advantage")
     args = parser.parse_args()
     work = args.work_dir.resolve()
     os.chdir(args.benchmark_root)
@@ -44,31 +67,20 @@ def main():
     index, vectors = load_or_build_embeddings((r.prompt for r in records), cache)
     del train, records
     vectors = embed_prompts([row.prompt for row in dev], index, vectors)
-    datasets = np.array([row.dataset for row in dev])
-    models = loader.filters["models"]
-    folds = StratifiedKFold(5, shuffle=True, random_state=args.fold_seed)
-    print(f"Train intersection: {len(dev)} questions; fold seed {args.fold_seed}")
-    for name, hp in (
-        ("ridge", RouterHyperparameters()),
-        ("quality", AdvantageParameters()),
-        ("local", AdvantageParameters(score_alpha=18.0)),
-    ):
-        weights = parse_cost_weights(ADVANTAGE_WEIGHTS.get(name, LEGACY_WEIGHTS))
-        routed = {key: np.full(len(dev), np.nan) for key, _ in weights}
-        for fit_ids, val_ids in folds.split(vectors, datasets):
-            training = [
-                TrainingQuestion(r.prompt, r.candidates, r.scores, r.costs)
-                for r in (dev[i] for i in fit_ids)
-            ]
-            queries = [RoutingQuery(dev[i].prompt, dev[i].candidates) for i in val_ids]
-            router = DaizongRouter(models, hp).fit(training, vectors[fit_ids])
-            pred = router.predict([q.prompt for q in queries], vectors[val_ids])
-            for key, weight in weights:
-                decisions = router.select(queries, *pred, cost_weight=weight)
-                routed[key][val_ids] = [dev[i].scores[m] for i, m in zip(val_ids, decisions, strict=True)]
-        for key, values in routed.items():
-            macro = np.mean([values[datasets == ds].mean() for ds in loader.filters["datasets"]])
-            print(f"{name}/{key}  {macro:.2%}")
+    print(f"Train intersection: {len(dev)} questions; fold seeds {args.fold_seed}")
+    params, grids = presets(args.method)
+    if args.method == "specialist":
+        reference, reference_grids = presets("advantage")
+        params["quality"] = reference["quality"]
+        grids = {**grids, "quality": reference_grids["quality"]}
+    else:
+        params["ridge"] = RouterHyperparameters()
+        grids = {**grids, "ridge": LEGACY_WEIGHTS}
+    for name, hp in params.items():
+        weights = parse_cost_weights(grids[name])
+        scores = np.stack([evaluate(dev, vectors, loader, hp, weights, s) for s in args.fold_seed])
+        for (key, _), values in zip(weights, scores.T, strict=True):
+            print(f"{name}/{key}  {values.mean():.2%}  " + " ".join(f"{v:.2%}" for v in values))
 
 
 if __name__ == "__main__":

@@ -33,6 +33,32 @@ ADVANTAGE_WEIGHTS = {
     "quality": "0,0.1,0.25,0.5,0.75,1,1.5,2,2.5,3,3.25,3.5,3.75,4",
     "local": "0,0.1,0.5,1,2,2.5,2.75,3,3.25,3.5,3.75,4,5,8,15",
 }
+SPECIALIST_WEIGHTS = {
+    "expert": "0,0.1,0.2,0.25,0.3,0.4,0.5,0.75,1,2,3,3.5,3.75,4",
+    "blend": "0,0.1,0.15,0.2,0.25,0.3,0.4,0.5,1,2,3,4,5,5.5,6",
+}
+METHODS = {
+    "ridge": "Trainable offline local judge derived from ModelRoute's cheapest-sufficient principle",
+    "advantage": "Prompt-family advantage with kernel residuals and frequency-weighted cost",
+    "specialist": "Prompt-family advantage with format-specific residual experts and frequency-weighted cost",
+}
+
+
+def presets(method: str):
+    """Share the exact development and export presets; no seed-specific choices."""
+    from daizong_router import AdvantageParameters
+
+    if method == "specialist":
+        return {
+            "expert": AdvantageParameters(specialist_weight=1.0),
+            "blend": AdvantageParameters(specialist_weight=0.5, frequency_power=2.0),
+        }, SPECIALIST_WEIGHTS
+    if method == "advantage":
+        return {
+            "quality": AdvantageParameters(),
+            "local": AdvantageParameters(score_alpha=18.0),
+        }, ADVANTAGE_WEIGHTS
+    raise ValueError(f"Unknown preset family: {method}")
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -40,7 +66,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--benchmark-root", type=Path, default=None)
     parser.add_argument("--config", default="config/baseline_config_performance_cost.yaml")
     parser.add_argument("--work-dir", type=Path, default=Path("/tmp/model-route-llmrouterbench-work"))
-    parser.add_argument("--method", choices=("ridge", "advantage"), default="ridge")
+    parser.add_argument("--method", choices=tuple(METHODS), default="ridge")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--manifest", type=Path, default=None)
     parser.add_argument("--train-ratio", type=float, default=0.7)
@@ -57,11 +83,19 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--knn-temperature", type=float, default=0.05)
     parser.add_argument("--cost-weights")
     args = parser.parse_args(argv)
+    names = {"ridge": "decisions", "advantage": "advantage", "specialist": "specialist"}
     if args.output is None:
-        name = "advantage.csv" if args.method == "advantage" else "decisions.csv"
-        args.output = Path("results") / name
-    if args.method == "advantage" and args.output.resolve() == Path("results/decisions.csv").resolve():
-        parser.error("Use a separate output for the advantage run")
+        args.output = Path("results") / f"{names[args.method]}.csv"
+    if args.method != "ridge":
+        results = Path(__file__).resolve().parents[1] / "results"
+        reserved = {
+            (root / f"{name}{suffix}").resolve()
+            for root in (results, Path("results"))
+            for method, name in names.items() if method != args.method
+            for suffix in (".csv", ".manifest.json")
+        }
+        if args.output.resolve() in reserved or (args.manifest and args.manifest.resolve() in reserved):
+            parser.error("Use an output and manifest separate from the other methods")
     return args
 
 
@@ -176,7 +210,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     # The evaluated router is an independent package outside modelroute_bench.
     from daizong_router import (
-        AdvantageParameters,
         DaizongRouter,
         RouterHyperparameters,
         RoutingQuery,
@@ -188,15 +221,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if tuple(seeds) != SEEDS:
         raise SystemExit("Seed list changed while importing the adaptor")
-    if args.method == "advantage":
-        parameters = {
-            "quality": AdvantageParameters(),
-            "local": AdvantageParameters(score_alpha=18.0),
-        }
+    if args.method != "ridge":
+        parameters, grids = presets(args.method)
         sweeps = {
             preset: [(f"{preset}_{name}", weight)
                      for name, weight in parse_cost_weights(args.cost_weights or weights)]
-            for preset, weights in ADVANTAGE_WEIGHTS.items()
+            for preset, weights in grids.items()
         }
     else:
         parameters = {"ridge": RouterHyperparameters(
@@ -326,9 +356,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "distribution": "daizong-router",
             "version": router_version,
             "module": "daizong_router",
-            "method": ("Prompt-family advantage with kernel residuals and frequency-weighted cost"
-                       if args.method == "advantage" else
-                       "Trainable offline local judge derived from ModelRoute's cheapest-sufficient principle"),
+            "method": METHODS[args.method],
         },
         "benchmark": {
             "repository": "https://github.com/ynulihao/LLMRouterBench",

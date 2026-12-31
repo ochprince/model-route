@@ -225,6 +225,30 @@ exports every cost weight in `ADVANTAGE_WEIGHTS`. The scorer verifies the CSV
 digest against the adjacent manifest before looking up scores and costs.
 Only compare configurations after averaging each across all five seeds.
 
+## Format specialists
+
+Use the same checkout and environment to compare the `expert` and `blend`
+presets with the general `quality` estimator on repeated training folds.
+The outer run exports only the two specialist presets in `SPECIALIST_WEIGHTS`;
+the `advantage` files stay separate.
+
+```bash
+B="$(cd ../../../LLMRouterBench && pwd)"
+export PYTHONPATH=".:../../router:$B"
+work=/tmp/model-route-llmrouterbench-work
+"$B/.venv/bin/python" -m modelroute_bench.validate --method specialist \
+  --fold-seed 517 101 44 75 116 193 --benchmark-root "$B" --work-dir "$work"
+"$B/.venv/bin/python" -m modelroute_bench.run --method specialist \
+  --benchmark-root "$B" --work-dir "$work" --output results/specialist.csv
+"$B/.venv/bin/python" analysis/unofficial_estimate.py --benchmark-root "$B" \
+  --decisions results/specialist.csv --out results/specialist-estimate.json
+```
+
+For a budget comparison, filter each report's `configurations` by mean `cost`
+at or below the same cap, then maximize `avg_acc` among those points. This is
+an observed operating point, not a guarantee on individual runs. See the
+[method notes](../../router/docs/Method.md) for the comparison and limitations.
+
 ## Actual local run
 
 - 168,210 rows = 5 seeds × 9 configurations × 3,738 held-out prompt groups per

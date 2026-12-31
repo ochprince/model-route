@@ -20,11 +20,14 @@ class AdvantageParameters:
     score_alpha: float = 36.0
     cost_alpha: float = 5.0
     frequency_power: float = 1.2
+    specialist_weight: float = 0.0
 
     def __post_init__(self) -> None:
         values = (self.prior_count, self.score_alpha, self.cost_alpha, self.frequency_power)
         if not np.isfinite(values).all() or min(values) < 0 or min(self.score_alpha, self.cost_alpha) == 0:
             raise ValueError("Expected non-negative finite parameters and strictly positive alphas")
+        if not 0 <= self.specialist_weight <= 1:
+            raise ValueError("specialist_weight must be in [0, 1]")
 
 
 # These are output contracts, not dataset IDs or a mapping from prompts to models.
@@ -108,6 +111,65 @@ class _Residual:
         return self.center.transform(kernel) @ self.dual
 
 
+class _LexicalKernel:
+    """Train-only TF-IDF, also defined for groups with no shared tokens."""
+
+    def __init__(self, texts: list[str], *, characters: bool = False):
+        self.limit = 2200 if characters else 5000
+        self.vectorizer = TfidfVectorizer(
+            analyzer="char_wb" if characters else "word",
+            ngram_range=(3, 4) if characters else (1, 2),
+            sublinear_tf=True, min_df=2,
+        )
+        self.matrix = None
+        seen = set()
+        tokenize = self.vectorizer.build_analyzer()
+        for text in texts:
+            tokens = set(tokenize(text[:self.limit]))
+            if not seen.isdisjoint(tokens):
+                self.matrix = self.vectorizer.fit_transform(t[:self.limit] for t in texts)
+                break
+            seen.update(tokens)
+
+    def similarity(self, texts: list[str] | None) -> np.ndarray | float:
+        if self.matrix is None:
+            return 0.0
+        lhs = self.matrix if texts is None else self.vectorizer.transform(t[:self.limit] for t in texts)
+        return (lhs @ self.matrix.T).toarray()
+
+
+# The frozen encoder and the general structure features truncate long inputs.
+# Count code morphology throughout the supplied context, without retaining it.
+_PATCH_PATTERNS = tuple(re.compile(rgx) for rgx in (
+    r"\b[A-Z]+[a-z]+\b", r"\b[A-Z]{2,}\b", r"\b[A-Z]\w+ [A-Z]\w+", r"\w+",
+    r"\d+", r"\d{4}", r"[^\x00-\x7f]", r"[\\$]", r"\b(?:python|code|class|function)\b",
+    r"\b(?:return|raise|assert|yield)\b", r"\b(?:change|update|modify|edit)\b",
+    r"\b(?:not|never|cannot|must|always)\b",
+))
+
+
+def _patch_shape(text: str) -> np.ndarray:
+    return np.log1p([
+        len(text), len(text.partition("</issue>")[0]), text.count("\n"), text.count("?"),
+        len(text.split()), *(len(pattern.findall(text)) for pattern in _PATCH_PATTERNS),
+    ])
+
+
+def _dialogue_shape(text: str) -> np.ndarray:
+    lower = text.lower()
+    return np.log1p([
+        len(text), len(text.partition("\n")[0]), text.count("\n"),
+        *(term in lower for term in (
+            "change", "book", "flight", "mobile", "order", "product", "refund", "cancel",
+            "agent", "transfer", "no ", "do not", "exchange", "payment", "resolution",
+            "return", "order #", "however",
+        )),
+    ])
+
+
+_EXPERT_ALPHA = {"choice": 10.0, "confidence": 18.0, "patch": 14.0, "dialogue": 32.0}
+
+
 class _FamilyFit:
     def __init__(
         self, family: str, texts: list[str], vectors: np.ndarray,
@@ -116,18 +178,18 @@ class _FamilyFit:
         self.vectors = vectors
         self.scaler = StandardScaler()
         self.shapes = self.scaler.fit_transform([_structure(t) for t in texts]).clip(-3, 3)
-        self.vectorizer = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, min_df=2)
-        # Very small or all-symbol groups may have no shared vocabulary.
-        self.words = None
-        seen = set()
-        tokenize = self.vectorizer.build_analyzer()
-        for text in texts:
-            tokens = set(tokenize(text[:5000]))
-            if not seen.isdisjoint(tokens):
-                self.words = self.vectorizer.fit_transform(t[:5000] for t in texts)
-                break
-            seen.update(tokens)
-        score_kernel, cost_kernel = self._kernels(vectors, self.shapes, self.words)
+        self.words = _LexicalKernel(texts)
+        self.family = family
+        self.weight = hp.specialist_weight
+        self.characters = None
+        self.extra_shape = None
+        if self.weight and family in {"choice", "confidence"}:
+            self.characters = _LexicalKernel(texts, characters=True)
+        if self.weight and family in {"patch", "dialogue"}:
+            self.extra_shape = _patch_shape if family == "patch" else _dialogue_shape
+            self.extra_scaler = StandardScaler()
+            self.extra = self.extra_scaler.fit_transform([self.extra_shape(t) for t in texts]).clip(-3, 3)
+        score_kernel, cost_kernel, expert_kernel = self._kernels(vectors, self.shapes, None)
         # More flexibility for heterogeneous factual and repository queries;
         # stronger pooling for highly standardized formats and open requests.
         factor = {"fact": 1 / 3, "patch": 1 / 3, "choice": 1, "dialogue": 1}.get(family, 3)
@@ -140,27 +202,45 @@ class _FamilyFit:
                 continue
             obs = np.ix_(rows, columns)
             both = np.ix_(rows, rows)
-            score = _Residual(score_kernel[both], advantages[obs], hp.score_alpha * factor)
+            target = advantages[obs]
+            score = _Residual(score_kernel[both], target, hp.score_alpha * factor)
             cost = _Residual(cost_kernel[both], costs[obs], hp.cost_alpha)
+            expert = None
+            if expert_kernel is not None:
+                expert = _Residual(expert_kernel[both], target, _EXPERT_ALPHA[family])
             base = (len(rows) * score.mean + strength * prior[columns]) / (len(rows) + strength)
-            self.heads.append((columns, rows, base, score, cost))
+            self.heads.append((columns, rows, base, score, cost, expert))
 
-    def _kernels(self, vectors, shapes, words):
+    def _kernels(self, vectors, shapes, texts):
         semantic = vectors @ self.vectors.T
         structure = shapes @ self.shapes.T / shapes.shape[1]
         length = np.exp(-0.5 * (shapes[:, :1] - self.shapes[:, 0]) ** 2)
         local = semantic ** 4
-        score = semantic + local + structure + 0.25 * length
-        if words is not None:
-            score += (words @ self.words.T).toarray()
-        return score, structure + length + local
+        words = self.words.similarity(texts)
+        score = semantic + local + structure + 0.25 * length + words
+        expert = None
+        if self.characters is not None:
+            expert = semantic + semantic ** 6 + words + self.characters.similarity(texts)
+        elif self.extra_shape is not None:
+            extra = self.extra if texts is None else self.extra_scaler.transform(
+                [self.extra_shape(t) for t in texts]
+            ).clip(-3, 3)
+            expert = extra @ self.extra.T / extra.shape[1]
+            if self.family == "patch":
+                expert += structure + semantic + semantic ** 6 + words
+        return score, structure + length + local, expert
 
     def predict(self, texts, vectors, scores, costs):
         shapes = self.scaler.transform([_structure(t) for t in texts]).clip(-3, 3)
-        words = None if self.words is None else self.vectorizer.transform(t[:5000] for t in texts)
-        sk, ck = self._kernels(vectors, shapes, words)
-        for columns, rows, base, score, cost in self.heads:
-            scores[:, columns] = base + score.predict(sk[:, rows])
+        sk, ck, ek = self._kernels(vectors, shapes, texts)
+        for columns, rows, base, score, cost, expert in self.heads:
+            residual = score.predict(sk[:, rows])
+            if expert is not None:
+                residual += self.weight * (expert.predict(ek[:, rows]) - residual)
+            elif self.family == "many_choice":
+                # Few reliable local switches among near-tied models in long option lists.
+                residual *= 1 - 0.5 * self.weight
+            scores[:, columns] = base + residual
             costs[:, columns] = np.clip(
                 cost.mean + cost.predict(ck[:, rows]), 0.2 * cost.mean, 6 * cost.mean
             )

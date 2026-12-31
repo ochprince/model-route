@@ -72,7 +72,50 @@ class AdvantageTest(unittest.TestCase):
         scores, _ = router.predict(["Identical format"] * 2, np.eye(2))
         np.testing.assert_array_equal(scores.argmax(axis=1), [0, 1])
 
+    def test_specialists_preserve_costs_and_only_mix_residuals(self):
+        for prefix in ("$LETTER ABCD", "Confidence: Explanation:", "$LETTER ABCDEFGHIJ",
+                       "<issue>", "Scenario [Scenario ID:"):
+            with self.subTest(prefix=prefix):
+                rows = [
+                    example(f"{prefix} {'refund' if i % 2 else 'flight'} {i}", *pair)
+                    for i, pair in enumerate([(0.9, 0.1), (0.1, 0.9)] * 4)
+                ]
+                query = [f"{prefix} refund", f"{prefix} flight"]
+                gaps = []
+                for weight in (0, 0.5, 1):
+                    router = self.fit(rows, specialist_weight=weight)
+                    scores, costs = router.predict(query, self.embeddings[:2])
+                    gaps.append(scores[:, 0] - scores[:, 1])
+                    np.testing.assert_allclose(costs, [[0.01, 0.1], [0.01, 0.1]])
+                    alone, _ = router.predict(query[:1], self.embeddings[:1])
+                    np.testing.assert_allclose(scores[:1], alone, atol=1e-12)
+                self.assertFalse(np.allclose(gaps[0], gaps[2]))
+                np.testing.assert_allclose(gaps[1], (gaps[0] + gaps[2]) / 2, atol=1e-12)
+
+    def test_patch_specialist_sees_beyond_embedding_and_prefix_limits(self):
+        prefix = "<issue> adjust result </issue>" + " " * 8100
+        prompts = [prefix + keyword for keyword in ("return", "abcdef")]
+        rows = [example(prompts[i % 2], i % 2, 1 - i % 2) for i in range(8)]
+        original, _ = self.fit(rows).predict(prompts, self.embeddings[:2])
+        scores, _ = self.fit(rows, specialist_weight=1).predict(prompts, self.embeddings[:2])
+        np.testing.assert_allclose(original[0], original[1])
+        np.testing.assert_array_equal(scores.argmax(axis=1), [1, 0])
+
+    def test_specialist_excludes_missing_candidate_and_handles_singletons(self):
+        rows = self.rows.copy()
+        rows[0] = TrainingQuestion("$LETTER", ("a",), {"a": 1.0}, {"a": 0.01})
+        rows[-1] = TrainingQuestion("<issue> alone", ("b",), {"b": 0.4}, {"b": 0.1})
+        router = self.fit(rows, specialist_weight=1)
+        scores, costs = router.predict(["$LETTER", "<issue>"], self.embeddings[:2])
+        self.assertTrue(np.isfinite(scores).all())
+        np.testing.assert_allclose(costs, [[0.01, 0.1], [0.01, 0.1]])
+        queries = [RoutingQuery("$LETTER", ("b",)), RoutingQuery("<issue>", ("a",))]
+        self.assertEqual(router.select(queries, scores, costs, 0), ["b", "a"])
+
     def test_bad_input(self):
+        for value in (-0.1, 1.1, np.nan):
+            with self.assertRaises(ValueError):
+                AdvantageParameters(specialist_weight=value)
         with self.assertRaises(ValueError):
             AdvantageParameters(score_alpha=0)
         with self.assertRaises(ValueError):
