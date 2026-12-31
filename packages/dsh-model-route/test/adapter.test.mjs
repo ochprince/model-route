@@ -110,10 +110,19 @@ function finishError(message, code) {
 }
 
 mockHost.routes = [];
-function mockHost({ upstreamFailures = 0, requests = [] } = {}) {
+function mockHost({ upstreamFailures = 0, requests = [], contextWindows = {} } = {}) {
 	let remainingFailures = upstreamFailures;
 	const streams = [];
 	const llm = {
+		async resolveModelInfo(provider, model) {
+			const contextWindow = contextWindows[`${provider}/${model}`];
+			return {
+				provider,
+				id: model,
+				name: model,
+				...(contextWindow === undefined ? {} : { context: { contextWindow } }),
+			};
+		},
 		stream(options) {
 			requests.push({ provider: options.provider, model: options.model, messages: options.messages, reasoningEffort: options.reasoningEffort });
 			const self = this;
@@ -260,6 +269,56 @@ try {
 		assert.deepEqual(models.map((m) => m.id), ["auto"]);
 		assert.deepEqual(models.map((m) => m.name), ["auto"]);
 		assert.deepEqual(models.map((m) => m.description), [""]);
+	});
+
+	await check("resolveModel context covers every tier and fallback with the smallest window", async () => {
+		const host = mockHost({
+			contextWindows: {
+				"aiapi/glm-5.3": 200000,
+				"aiapi/glm-5.3-flash": 128000,
+				"aiapi/deepseek-v4-flash": 64000,
+			},
+		});
+		apply(host.ctx, rootConfig);
+		const adapter = mockHost.registered.adapter;
+		const info = await adapter.resolveModel("model-route", "auto");
+		assert.deepEqual(info.context, { contextWindow: 64000 });
+	});
+
+	await check("resolveModel omits context when any reachable upstream declares none", async () => {
+		const host = mockHost({
+			contextWindows: {
+				"aiapi/glm-5.3": 200000,
+				"aiapi/glm-5.3-flash": 128000,
+			},
+		});
+		apply(host.ctx, rootConfig);
+		const adapter = mockHost.registered.adapter;
+		const info = await adapter.resolveModel("model-route", "auto");
+		assert.equal(info.context, undefined);
+	});
+
+	await check("resolveModel skips a tier that points back at the gateway", async () => {
+		const host = mockHost({
+			contextWindows: {
+				"aiapi/glm-5.3-flash": 128000,
+				"aiapi/deepseek-v4-flash": 128000,
+			},
+		});
+		host.llm.resolveModelInfo = async (provider, model) => {
+			assert.notEqual(provider, "model-route", "the gateway must not resolve through itself");
+			return { provider, id: model, name: model, context: { contextWindow: 128000 } };
+		};
+		apply(host.ctx, {
+			...rootConfig,
+			tiers: {
+				...rootConfig.tiers,
+				opus: { provider: "model-route", model: "auto" },
+			},
+		});
+		const adapter = mockHost.registered.adapter;
+		const info = await adapter.resolveModel("model-route", "auto");
+		assert.deepEqual(info.context, { contextWindow: 128000 });
 	});
 
 	await check("auto streams through the judged tier with failover", async () => {

@@ -339,6 +339,7 @@ class TierGatewayAdapter extends LlmAdapter {
 	constructor(deps) {
 		super();
 		this.deps = deps; // { ctx, config, store, resolveApiKey, decisions }
+		this.contextWarning = "";
 	}
 
 	providerInfo(provider) {
@@ -357,12 +358,58 @@ class TierGatewayAdapter extends LlmAdapter {
 		}]);
 	}
 
-	async resolveModel(provider, model, _signal) {
+	/**
+	 * Context capacity this gateway route can honestly claim for every model it
+	 * may dispatch to. `auto` picks a tier per turn, an auxiliary purpose can
+	 * override the alias, and failover can move through any fallback: the only
+	 * safe window is the smallest one among all configured upstreams. A
+	 * candidate whose adapter declares none leaves the whole route unknown
+	 * rather than overstating the capacity of a route that might serve the turn.
+	 */
+	async upstreamContextWindow(signal) {
+		const { ctx, config } = this.deps;
+		if (typeof ctx.llm.resolveModelInfo !== "function") return undefined;
+		const current = config();
+		const selfRoute = current.route;
+		const unknown = (reason) => {
+			if (this.contextWarning !== reason) {
+				this.contextWarning = reason;
+				ctx.logger.warn(`model-route: cannot expose context capacity on "${selfRoute}" (${reason})`);
+			}
+			return undefined;
+		};
+		const seen = new Set();
+		let smallest = Infinity;
+		for (const tier of Object.keys(current.tiers ?? {})) {
+			for (const candidate of candidatesForTier(current, tier)) {
+				const key = `${candidate.provider}\u0000${candidate.model}`;
+				if (seen.has(key)) continue;
+				seen.add(key);
+				if (candidate.provider === selfRoute) continue; // stream() refuses this hop
+				let info;
+				try {
+					info = await ctx.llm.resolveModelInfo(candidate.provider, candidate.model, signal);
+				} catch (error) {
+					return unknown(`${candidate.provider}/${candidate.model} could not be resolved: ${error?.message ?? error}`);
+				}
+				const window = info?.context?.contextWindow;
+				if (!Number.isInteger(window) || window <= 0) {
+					return unknown(`${candidate.provider}/${candidate.model} declares no contextWindow`);
+				}
+				smallest = Math.min(smallest, window);
+			}
+		}
+		return Number.isFinite(smallest) ? smallest : undefined;
+	}
+
+	async resolveModel(provider, model, signal) {
 		const alias = normalizeAlias(model);
+		const contextWindow = await this.upstreamContextWindow(signal);
 		return {
 			provider,
 			id: alias,
 			name: alias,
+			...(contextWindow === undefined ? {} : { context: { contextWindow } }),
 		};
 	}
 
