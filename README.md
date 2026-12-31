@@ -33,9 +33,9 @@ your request ─► judge model (~1s) ─► haiku | sonnet | opus ─► the mo
 
 **1. Install one bundle** from **Plugins → Add plugin**:
 
-- Git (works without a publish step): `github:ochprince/model-route#path:packages/dsh-model-route`
-- npm package (when published): `@ochprince/dsh-model-route`
-- local checkout (development): an absolute path to `packages/dsh-model-route`
+- npm (recommended): `@ochprince/dsh-model-route`
+- Git fallback (no publish step needed): `github:ochprince/model-route#path:packages/dsh-model-route`
+- local checkout (development only): an absolute path to `packages/dsh-model-route`
 
 **2. Map the three tiers** in **Settings → Models → ModelRoute**: pick any provider and model
 already configured in Harness, fill the judge endpoint and API key, and press **Test**. Provider

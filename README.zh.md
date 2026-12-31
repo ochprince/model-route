@@ -30,9 +30,9 @@ ModelRoute 只注册**一个** provider 路由，里面只有一个模型 `auto`
 
 **1. 安装一个 bundle**，在 **插件 → Add plugin** 里填：
 
-- Git（无需发布即可安装）：`github:ochprince/model-route#path:packages/dsh-model-route`
-- npm 包名（发布后）：`@ochprince/dsh-model-route`
-- 本地开发：`packages/dsh-model-route` 的绝对路径
+- npm（推荐）：`@ochprince/dsh-model-route`
+- Git 备用（无需发布）：`github:ochprince/model-route#path:packages/dsh-model-route`
+- 本地路径（仅开发）：`packages/dsh-model-route` 的绝对路径
 
 **2. 映射三个档位**：打开 **设置 → 模型 → ModelRoute**，为 Opus / Sonnet / Haiku 选择 Harness 里已有的 provider 和模型；填写判定端点和 API Key，点「测试」。`provider` 就是 Models 页已有的路由——地址、密钥和协议仍在那边管理。
 

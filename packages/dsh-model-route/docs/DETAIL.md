@@ -4,7 +4,7 @@ ModelRoute routes each user turn to the cheapest model tier that can finish it, 
 
 ## Install
 
-ModelRoute is one bundle with one Host row. Install it from **Plugins → Add plugin** with the Git spec `github:ochprince/model-route#path:packages/dsh-model-route` (no publish step needed), or with the npm name `@ochprince/dsh-model-route` once published. The package ships the gateway, delegation tool, Models-page card, bundle settings page and cost sidebar together; there is nothing else to install.
+ModelRoute is one bundle with one Host row. Install `@ochprince/dsh-model-route` from **Plugins → Add plugin** using the npm package name. If the npm registry is unreachable, use the Git spec `github:ochprince/model-route#path:packages/dsh-model-route` instead; a local checkout path is for development only. The package ships the gateway, delegation tool, Models-page card, bundle settings page and cost sidebar together; there is nothing else to install.
 
 After installing, open a new Harness session or refresh the page. Models → ModelRoute and the ModelRoute bundle page appear automatically.
 

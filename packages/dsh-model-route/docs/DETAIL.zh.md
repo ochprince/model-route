@@ -4,7 +4,7 @@ ModelRoute 按每轮任务选择最便宜且够用的模型档位，并把路由
 
 ## 安装
 
-ModelRoute 是一个 bundle、一个 Host 行。在 **插件 → Add plugin** 中填 Git 地址 `github:ochprince/model-route#path:packages/dsh-model-route` 即可安装（无需先发布 npm）；包发布到 npm 后也可以直接填 `@ochprince/dsh-model-route`。网关、委派工具、Models 页配置卡、插件页价格设置和成本侧栏都在同一个包里，不需要再装其他包。
+ModelRoute 是一个 bundle、一个 Host 行。在 **插件 → Add plugin** 中填 npm 包名 `@ochprince/dsh-model-route` 即可安装。npm registry 不可用时改用 Git 地址 `github:ochprince/model-route#path:packages/dsh-model-route`；本地检出路径仅用于开发。网关、委派工具、Models 页配置卡、插件页价格设置和成本侧栏都在同一个包里，不需要再装其他包。
 
 安装后新建一个 Harness 会话或刷新页面，Models → ModelRoute 和 ModelRoute 插件页会自动出现。
 

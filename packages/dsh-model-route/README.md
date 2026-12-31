@@ -11,9 +11,9 @@ ModelRoute registers one provider route (`model-route`) with one model (`auto`).
 ## Quick start
 
 1. Install this package from **Plugins → Add plugin**:
-   - Git (works without a publish step): `github:ochprince/model-route#path:packages/dsh-model-route`
-   - npm package (when published): `@ochprince/dsh-model-route`
-   - local checkout (development): an absolute path to `packages/dsh-model-route`
+   - npm (recommended): `@ochprince/dsh-model-route`
+   - Git fallback (no publish step needed): `github:ochprince/model-route#path:packages/dsh-model-route`
+   - local checkout (development only): an absolute path to `packages/dsh-model-route`
 2. Open **Settings → Models → ModelRoute** and map Opus, Sonnet and Haiku to any provider models already configured in Harness. Add a judge endpoint and its API key, then press **Test**.
 3. Point the default model (or one session) at provider `model-route`, model `auto`.
 

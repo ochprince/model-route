@@ -11,9 +11,9 @@ ModelRoute 只注册一个 provider 路由（`model-route`），里面只有一�
 ## 快速开始
 
 1. 在 **插件 → Add plugin** 安装本包：
-   - Git（无需发布即可安装）：`github:ochprince/model-route#path:packages/dsh-model-route`
-   - npm 包名（发布后）：`@ochprince/dsh-model-route`
-   - 本地开发：填 `packages/dsh-model-route` 的绝对路径
+   - npm（推荐）：`@ochprince/dsh-model-route`
+   - Git 备用（无需发布）：`github:ochprince/model-route#path:packages/dsh-model-route`
+   - 本地路径（仅开发）：填 `packages/dsh-model-route` 的绝对路径
 2. 打开 **设置 → 模型 → ModelRoute**，把 Opus、Sonnet、Haiku 映射到 Harness 里已有的任意 provider 模型；填写判定端点和 API Key 后点「测试」。
 3. 把默认模型（或某个会话）指向 provider `model-route`、模型 `auto`。
 
