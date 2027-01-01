@@ -27,6 +27,7 @@
     "./client": "./lib/client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
+    "./logo": "./assets/logo.svg",
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml"
   },
@@ -74,6 +75,7 @@
     "locale/*.json",
     "docs",
     "icon.svg",
+    "assets/logo.svg",
     "README.md",
     "README.zh.md"
   ]

@@ -17,6 +17,7 @@ const host = read("lib/index.js");
 const gateway = read("lib/gateway.js");
 const monitor = read("lib/monitor.js");
 const icon = read("icon.svg");
+const logo = read("assets/logo.svg");
 
 assert.equal(pkg.name, "@ochprince/dsh-model-route");
 assert.equal(pkg.type, "module");
@@ -25,6 +26,7 @@ assert.equal(pkg.dsh.client.platform, "web");
 assert.ok(pkg.exports["."]);
 assert.ok(pkg.exports["./client"]);
 assert.ok(pkg.exports["./icon"]);
+assert.equal(pkg.exports["./logo"], "./assets/logo.svg");
 assert.ok(pkg.exports["./locale/*.json"]);
 assert.ok(pkg.files.includes("lib/index.js"));
 assert.ok(pkg.files.includes("lib/gateway.js"));
@@ -33,6 +35,7 @@ assert.ok(pkg.files.includes("lib/client.js"));
 assert.ok(pkg.files.includes("lib/model.js"));
 assert.ok(pkg.files.includes("data/prices.json"));
 assert.ok(pkg.files.includes("icon.svg"));
+assert.ok(pkg.files.includes("assets/logo.svg"));
 assert.ok(pkg.files.includes("locale/*.json"));
 assert.ok(pkg.files.includes("docs"));
 assert.match(patch, /id: llm-model-route/);
@@ -46,19 +49,37 @@ assert.ok(statSync(new URL("icon.svg", root)).size < 256 * 1024);
 // The bundle icon and the in-app cost monitor mark are one drawing: the SVG
 // artwork reuses every MonitorIcon path verbatim, so the two cannot drift.
 assert.match(icon, /viewBox="0 0 24 24"/);
+// The plugin-row icon is the original artwork centered at 68%, so its visible
+// mark matches the built-in plugins' optical size.
+assert.ok(icon.includes('transform="translate(3.84 3.84) scale(0.68)"'));
+assert.ok(icon.includes('stroke-width="4.8"'));
+assert.ok(client.includes("strokeWidth: 4.8"));
 for (const d of [
-	"M4 19.5V5.5",
-	"M4 19.5h16",
-	"M7.2 16v-3.4",
-	"M12 16V9.2",
-	"M16.8 16V6.9",
-	"M7.2 10.4 12 7.2l4.8-2.7",
+	"M4.3 18.5V6.3M19.7 18.5V14.2",
+	"M4.3 6.3L11.7 13.8",
+	"M11.7 13.8L19.2 6.1",
 ]) {
 	assert.ok(icon.includes(`d="${d}"`), `plugin icon reuses the monitor path ${d}`);
 	assert.ok(client.includes(`d: "${d}"`), `monitor icon draws the shared path ${d}`);
 }
-assert.match(icon, /<circle cx="16\.8" cy="4\.5" r="1\.1"/);
-assert.match(client, /h\("circle", \{ cx: 16\.8, cy: 4\.5, r: 1\.1/);
+assert.match(icon, /<circle cx="19\.2" cy="6\.1" r="3\.4"/);
+assert.match(client, /h\("circle", \{ cx: 19\.2, cy: 6\.1, r: 3\.4/);
+
+// The brand asset keeps the original proportions and colors; the cost monitor
+// reuses the same artwork in color instead of a monochrome glyph.
+assert.ok(!logo.includes("scale(0.68)"), "brand asset keeps the original proportions");
+assert.ok(logo.includes('stroke-width="4.8"'));
+const monitorIconSource = client.slice(client.indexOf("function MonitorIcon"), client.indexOf("function ConfigIcon"));
+assert.ok(monitorIconSource.includes("linearGradient"));
+assert.ok(monitorIconSource.includes("React.useId"));
+assert.equal(monitorIconSource.includes("currentColor"), false, "cost monitor mark uses the brand colors");
+for (const color of ["#405DE9", "#809FFF", "#70ADFF", "#527EFF", "#3956DA", "#577EFF", "#46CAFA", "#69F2D9", "#28C4DF"]) {
+	assert.ok(logo.includes(color), `brand asset keeps ${color}`);
+	assert.ok(monitorIconSource.includes(color), `cost monitor icon keeps ${color}`);
+}
+for (const readme of ["README.md", "README.zh.md"]) {
+	assert.ok(read(readme).includes("packages/dsh-model-route/assets/logo.svg"), `${readme} shows the brand asset`);
+}
 
 assert.match(client, /window\.__ModuleLoader__\.load/);
 assert.match(client, /id: "@ochprince\/dsh-model-route"/);

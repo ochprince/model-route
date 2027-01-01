@@ -36,6 +36,7 @@ const reactStub = {
 	useCallback: (fn) => fn,
 	useMemo: (fn) => fn(),
 	useRef: (value) => ({ current: value }),
+	useId: () => ":r42:",
 	createElement: (type, props, ...children) => ({
 		type,
 		props: {
@@ -82,6 +83,32 @@ assert.deepEqual(exports.inject, [
 ]);
 assert.equal(typeof exports.apply, "function");
 ok("client plugin exports the inject/apply contract");
+
+// The cost-monitor mark keeps the brand gradients and gives each instance its
+// own gradient ids, so tab, header and title copies resolve independently.
+{
+	const tree = exports.MonitorIcon({ size: 16 });
+	const ids = [];
+	const stops = [];
+	const paints = [];
+	const visit = (node) => {
+		if (node === null || node === undefined || typeof node !== "object") return;
+		if (Array.isArray(node)) {
+			for (const child of node) visit(child);
+			return;
+		}
+		if (node.type === "linearGradient") ids.push(node.props.id);
+		if (node.type === "stop") stops.push(node.props.stopColor);
+		if (node.type === "path") paints.push(node.props.stroke);
+		if (node.type === "circle") paints.push(node.props.fill);
+		visit(node.props?.children);
+	};
+	visit(tree);
+	assert.deepEqual(ids, ["mrr42-stems", "mrr42-fold", "mrr42-link", "mrr42-node"]);
+	assert.equal(stops.length, 9);
+	assert.deepEqual(paints, ["url(#mrr42-stems)", "url(#mrr42-fold)", "url(#mrr42-link)", "url(#mrr42-node)"]);
+	ok("cost monitor icon renders the original gradients with per-instance ids");
+}
 
 // apply registers the keyed slot with the gateway's settingsNs as key.
 const registrations = [];

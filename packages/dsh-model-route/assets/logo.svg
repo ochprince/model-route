@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" role="img" aria-label="ModelRoute">
+  <defs>
+    <linearGradient id="model-route-stems" x1="0" y1="7" x2="0" y2="20" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#405DE9"/>
+      <stop offset="1" stop-color="#809FFF"/>
+    </linearGradient>
+    <linearGradient id="model-route-fold" x1="4" y1="6" x2="12" y2="14" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#70ADFF"/>
+      <stop offset=".5" stop-color="#527EFF"/>
+      <stop offset="1" stop-color="#3956DA"/>
+    </linearGradient>
+    <linearGradient id="model-route-link" x1="12" y1="14" x2="19" y2="6" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#577EFF"/>
+      <stop offset="1" stop-color="#46CAFA"/>
+    </linearGradient>
+    <linearGradient id="model-route-node" x1="18" y1="3" x2="20" y2="9" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#69F2D9"/>
+      <stop offset="1" stop-color="#28C4DF"/>
+    </linearGradient>
+  </defs>
+  <g stroke-width="4.8" stroke-linecap="round">
+    <path d="M4.3 18.5V6.3M19.7 18.5V14.2" stroke="url(#model-route-stems)"/>
+    <path d="M4.3 6.3L11.7 13.8" stroke="url(#model-route-fold)"/>
+    <path d="M11.7 13.8L19.2 6.1" stroke="url(#model-route-link)"/>
+  </g>
+  <circle cx="19.2" cy="6.1" r="3.4" fill="url(#model-route-node)"/>
+</svg>

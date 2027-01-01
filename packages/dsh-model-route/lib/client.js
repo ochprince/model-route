@@ -1636,27 +1636,40 @@ window.__ModuleLoader__.load({
 		//#endregion
 
 		//#region icons
-		function MonitorIcon({ size = 16, strokeWidth = 1.7, className, style }) {
+		function MonitorIcon({ size = 16, className, style }) {
+			// The cost monitor keeps the brand colors. Per-instance gradient ids
+			// avoid collisions when the mark appears in the tab, header and title.
+			const uid = typeof React.useId === "function"
+				? `mr${React.useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
+				: "mr";
 			return h("svg", {
 				viewBox: "0 0 24 24",
 				className,
 				width: size,
 				height: size,
 				fill: "none",
-				stroke: "currentColor",
-				strokeWidth,
-				strokeLinecap: "round",
-				strokeLinejoin: "round",
 				"aria-hidden": "true",
 				style: { display: "block", flex: "none", ...style },
 			},
-			h("path", { d: "M4 19.5V5.5" }),
-			h("path", { d: "M4 19.5h16" }),
-			h("path", { d: "M7.2 16v-3.4" }),
-			h("path", { d: "M12 16V9.2" }),
-			h("path", { d: "M16.8 16V6.9" }),
-			h("path", { d: "M7.2 10.4 12 7.2l4.8-2.7" }),
-			h("circle", { cx: 16.8, cy: 4.5, r: 1.1, fill: "currentColor", stroke: "none" }));
+			h("defs", null,
+				h("linearGradient", { id: `${uid}-stems`, x1: 0, y1: 7, x2: 0, y2: 20, gradientUnits: "userSpaceOnUse" },
+					h("stop", { offset: "0", stopColor: "#405DE9" }),
+					h("stop", { offset: "1", stopColor: "#809FFF" })),
+				h("linearGradient", { id: `${uid}-fold`, x1: 4, y1: 6, x2: 12, y2: 14, gradientUnits: "userSpaceOnUse" },
+					h("stop", { offset: "0", stopColor: "#70ADFF" }),
+					h("stop", { offset: "0.5", stopColor: "#527EFF" }),
+					h("stop", { offset: "1", stopColor: "#3956DA" })),
+				h("linearGradient", { id: `${uid}-link`, x1: 12, y1: 14, x2: 19, y2: 6, gradientUnits: "userSpaceOnUse" },
+					h("stop", { offset: "0", stopColor: "#577EFF" }),
+					h("stop", { offset: "1", stopColor: "#46CAFA" })),
+				h("linearGradient", { id: `${uid}-node`, x1: 18, y1: 3, x2: 20, y2: 9, gradientUnits: "userSpaceOnUse" },
+					h("stop", { offset: "0", stopColor: "#69F2D9" }),
+					h("stop", { offset: "1", stopColor: "#28C4DF" }))),
+			h("g", { strokeWidth: 4.8, strokeLinecap: "round" },
+				h("path", { d: "M4.3 18.5V6.3M19.7 18.5V14.2", stroke: `url(#${uid}-stems)` }),
+				h("path", { d: "M4.3 6.3L11.7 13.8", stroke: `url(#${uid}-fold)` }),
+				h("path", { d: "M11.7 13.8L19.2 6.1", stroke: `url(#${uid}-link)` })),
+			h("circle", { cx: 19.2, cy: 6.1, r: 3.4, fill: `url(#${uid}-node)`, stroke: "none" }));
 		}
 
 		function ConfigIcon({ size = 15 }) {
