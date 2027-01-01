@@ -8,9 +8,9 @@
 
 按轮模型路由与实时成本监控，为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 而生。一个包、一张设置卡，不用改配置文件。
 
-[![npm 版本](https://img.shields.io/npm/v/@ochprince/dsh-model-route?color=3b82f6)](https://www.npmjs.com/package/@ochprince/dsh-model-route)
-[![npm 下载](https://img.shields.io/npm/dm/@ochprince/dsh-model-route?color=3b82f6)](https://www.npmjs.com/package/@ochprince/dsh-model-route)
-[![许可证](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![npm 版本](https://img.shields.io/npm/v/@ochprince/dsh-model-route?label=npm%20%E7%89%88%E6%9C%AC&color=3b82f6)](https://www.npmjs.com/package/@ochprince/dsh-model-route)
+[![npm 下载](https://img.shields.io/npm/dm/@ochprince/dsh-model-route?label=npm%20%E4%B8%8B%E8%BD%BD&color=3b82f6)](https://www.npmjs.com/package/@ochprince/dsh-model-route)
+[![许可证](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-Apache--2.0-blue.svg)](LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.4.x-4b6bfb.svg)](https://github.com/deepseek-ai/deepseek-harness)
 
 [快速开始](#快速开始) · [成本看板](#成本看板) · [工作原理](#工作原理) · [English](README.md)

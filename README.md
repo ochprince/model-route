@@ -8,8 +8,8 @@
 
 Per-turn model routing and live cost monitoring for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). One bundle, one settings card, no config files.
 
-[![npm version](https://img.shields.io/npm/v/@ochprince/dsh-model-route?color=3b82f6)](https://www.npmjs.com/package/@ochprince/dsh-model-route)
-[![npm downloads](https://img.shields.io/npm/dm/@ochprince/dsh-model-route?color=3b82f6)](https://www.npmjs.com/package/@ochprince/dsh-model-route)
+[![npm version](https://img.shields.io/npm/v/@ochprince/dsh-model-route?label=npm%20version&color=3b82f6)](https://www.npmjs.com/package/@ochprince/dsh-model-route)
+[![npm downloads](https://img.shields.io/npm/dm/@ochprince/dsh-model-route?label=npm%20downloads&color=3b82f6)](https://www.npmjs.com/package/@ochprince/dsh-model-route)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.4.x-4b6bfb.svg)](https://github.com/deepseek-ai/deepseek-harness)
 
