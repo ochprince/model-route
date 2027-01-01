@@ -420,8 +420,6 @@ const { buildPlan, getPath } = exports;
 	ok("getPath reads nested config paths");
 }
 
-console.log(`client-panel: ${checks} checks passed`);
-
 // ---- per-family router entries --------------------------------------------
 {
 	// each family edits its own entry; saving the selector enables that family
@@ -608,17 +606,24 @@ console.log(`client-panel: ${checks} checks passed`);
 			const body = JSON.parse(options.body);
 			calls.push({ path, body });
 			if (body.tier === "sonnet") throw new Error("unreachable");
-			return { json: async () => ({ ok: true, ms: 100, tier: "opus", confidence: 0.95 }) };
+			return { status: 200, text: async () => JSON.stringify({ ok: true, ms: 100, tier: "opus", confidence: 0.95 }) };
 		};
 		await exports.testModels(current, draft, new AbortController().signal, (id, result) => { results[id] = result; });
 		assert.equal(calls.length, 4);
 		assert.equal(calls[0].body.key, "judge-only");
 		assert.equal(calls[1].body.model, "new");
-		assert.ok(calls.slice(1).every(({ body, path }) => !("key" in body) && path === "/model-route/tier-test"));
+		assert.ok(calls.slice(1).every(({ body, path }) => !("key" in body) && path === "/model-route/judge-test" && body.probe === "tier"));
 		assert.ok(results.judge.ok && results.opus.ok && results.haiku.ok && !results.sonnet.ok);
 		await exports.testModels({}, {}, new AbortController().signal, (id, result) => { results[id] = result; });
 		assert.equal(calls.length, 5);
 		assert.match(results.haiku.text, /未配置/);
+		globalThis.fetch = async () => ({ status: 502, text: async () => "<html>Bad Gateway</html>" });
+		await exports.testModels(current, draft, new AbortController().signal, (id, result) => { results[id] = result; });
+		for (const result of Object.values(results)) {
+			assert.equal(result.ok, false);
+			assert.match(result.text, /HTTP 502/);
+			assert.doesNotMatch(result.text, /<html>/);
+		}
 	} finally {
 		globalThis.fetch = original;
 	}

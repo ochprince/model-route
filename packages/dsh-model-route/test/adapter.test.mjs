@@ -102,7 +102,7 @@ await check("router entries accept an optional HTTP proxy", async () => {
 function chunkText(index, text) {
 	return { type: "text-delta", index, text };
 }
-function finishOk(usage) {
+function usageChunk(usage) {
 	return { type: "usage", usage: usage ?? { input: 1, output: 1 } };
 }
 function finishError(message, code) {
@@ -135,7 +135,8 @@ function mockHost({ upstreamFailures = 0, requests = [], contextWindows = {} } =
 				}
 				streams.push(options);
 				yield chunkText(0, `hello from ${options.model}`);
-				yield finishOk();
+				yield usageChunk();
+				yield { type: "finish", reason: { kind: "stop" } };
 			}
 			return gen();
 		},
@@ -334,7 +335,8 @@ try {
 		const adapter = mockHost.registered.adapter;
 		const chunks = await collect(adapter.stream(baseOptions()));
 		assert.equal(chunks[0].type, "text-delta");
-		assert.equal(chunks[chunks.length - 1].type, "usage");
+		assert.equal(chunks.at(-2).type, "usage");
+		assert.equal(chunks.at(-1).reason.kind, "stop");
 		// first candidate failed, second (fallback deepseek-v4-flash) served
 		const upstreams = host.requests.filter((r) => r.provider === "aiapi").map((r) => r.model);
 		assert.deepEqual(upstreams, ["glm-5.3-flash", "deepseek-v4-flash"]);
@@ -462,13 +464,38 @@ try {
 		await route.handler(req, res);
 		assert.equal(status, 200);
 		const answer = JSON.parse(payload);
-		assert.equal(answer.ok, true);
+		assert.equal(answer.ok, true, answer.error);
 		assert.equal(answer.tier, "sonnet");
 		assert.ok(Number.isFinite(answer.ms));
 		assert.equal(lastJudgeRequest.url, "https://jev.example/v1/systemone");
 		assert.equal(lastJudgeRequest.body.model, "jev-latest");
 		assert.equal(lastJudgeRequest.body.questions.tier.type, "choice");
 		assert.equal(lastJudgeRequest.body.state.latest_user, "把 README 里的错别字改掉，并补一句用法说明。");
+	});
+
+	await check("the model test route probes a selected primary and returns JSON", async () => {
+		mockHost.routes = [];
+		const host = mockHost();
+		apply(host.ctx, rootConfig);
+		const route = mockHost.routes.find((candidate) => candidate.path === "/model-route/judge-test");
+		assert.ok(route, "shared model test route registered");
+		let status = 0;
+		let payload = "";
+		const req = {
+			method: "POST",
+			headers: { "content-type": "application/json", "sec-fetch-site": "same-origin" },
+			async *[Symbol.asyncIterator]() {
+				yield Buffer.from(JSON.stringify({ probe: "tier", tier: "opus", provider: "aiapi", model: "glm-5.3" }));
+			},
+		};
+		const res = { writeHead(code) { status = code; }, end(text) { payload = text; } };
+		await route.handler(req, res);
+		assert.equal(status, 200);
+		const answer = JSON.parse(payload);
+		assert.equal(answer.ok, true, answer.error);
+		assert.ok(Number.isFinite(answer.ms));
+		assert.equal(host.requests.at(-1).provider, "aiapi");
+		assert.equal(host.requests.at(-1).model, "glm-5.3");
 	});
 
 	await check("the judge test route refuses cross-site posts", async () => {
@@ -520,7 +547,7 @@ try {
 		assert.equal(typeof route.reqId, "string");
 		assert.equal(route.attempt, 1);
 		assert.equal(route.preview, "fix a small typo in README");
-		assert.equal(result.finish, "ok");
+		assert.equal(result.finish, "stop");
 		assert.deepEqual(result.usage, { input: 1, output: 1 });
 		assert.ok(Number.isFinite(result.ms));
 		assert.equal(result.reqId, route.reqId);

@@ -92,6 +92,7 @@ assert.match(client, /conversation\.session\.header\.utilities/);
 assert.match(client, /const NS = "llm-model-route"/);
 assert.ok(pkg.files.includes("lib/probe.js"));
 assert.match(gateway, /model-route\/tier-test/);
+assert.match(gateway, /body\?\.probe === "tier"/);
 assert.doesNotMatch(client, /dsh-client-ui-primitives/);
 assert.doesNotMatch(client, /open-config/);
 assert.doesNotMatch(client, /openConfig/);

@@ -966,7 +966,7 @@ function apply(ctx, config) {
 						}
 						const started = Date.now();
 						try {
-							if (path === TIER_TEST_PATH) {
+							if (path === TIER_TEST_PATH || body?.probe === "tier") {
 								await probeTier(ctx.llm, cfg().route, body);
 								respondJson(res, 200, { ok: true, ms: Date.now() - started });
 								return;

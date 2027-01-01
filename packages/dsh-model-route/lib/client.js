@@ -855,8 +855,14 @@ window.__ModuleLoader__.load({
 						method: "POST", headers: { "content-type": "application/json" },
 						body: JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(35000)]),
 					});
-					const result = await response.json();
-					if (!result?.ok) throw new Error(result?.error ?? "请求失败");
+					const raw = await response.text();
+					let result;
+					try {
+						result = raw.trim() === "" ? null : JSON.parse(raw);
+					} catch {
+						throw new Error(`测试服务返回了无效响应（HTTP ${response.status}）`);
+					}
+					if (!result?.ok) throw new Error(result?.error ?? `测试请求失败（HTTP ${response.status}）`);
 					const score = typeof result.confidence === "number" ? ` · 置信度 ${result.confidence.toFixed(2)}` : "";
 					const text = id === "judge" ? `判定为 ${result.tier}${score}` : "正常";
 					update(id, { ok: true, text: `${text} · ${(result.ms / 1000).toFixed(1)}s` });
@@ -872,7 +878,7 @@ window.__ModuleLoader__.load({
 						update(tier, { ok: false, text: "未配置有效的上游模型" });
 						return;
 					}
-					return check(tier, "/model-route/tier-test", body);
+					return check(tier, JUDGE_TEST_PATH, { ...body, probe: "tier" });
 				}),
 			]);
 		}
