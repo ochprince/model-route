@@ -1,7 +1,7 @@
 {
   "name": "@ochprince/dsh-model-route",
   "description": "ModelRoute: smart per-turn model routing plus cost monitoring for the DeepSeek Harness",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "publishConfig": {
     "access": "public"
   },
@@ -78,6 +78,7 @@
     "icon.svg",
     "assets/logo.svg",
     "README.md",
-    "README.zh.md"
+    "README.zh.md",
+    "CHANGELOG.md"
   ]
 }
