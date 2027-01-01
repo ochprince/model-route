@@ -57,7 +57,7 @@ The judge sees only the current user request, up to three previous exchanges (ea
 The dashboard records input, output, cache-read and cache-write tokens from calls that enter `model-route`, and prices them per tier:
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ochprince/model-route/main/docs/assets/monitor-demo-en.gif" width="430" alt="Animated ModelRoute cost dashboard: demo requests arrive and actual cost, savings and tier usage update live">
+  <img src="https://raw.githubusercontent.com/ochprince/model-route/main/docs/assets/monitor-demo-en.gif" width="360" alt="Animated ModelRoute cost dashboard: demo requests arrive and actual cost, savings and tier usage update live">
 </p>
 
 <p align="center"><sub>Demo animation with illustrative data. <a href="https://raw.githubusercontent.com/ochprince/model-route/main/packages/dsh-model-route/docs/assets/monitor-en-light.webp">Static light screenshot</a> · <a href="https://raw.githubusercontent.com/ochprince/model-route/main/packages/dsh-model-route/docs/assets/monitor-en-dark.webp">Dark mode</a>.</sub></p>

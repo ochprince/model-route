@@ -34,7 +34,7 @@ Per-turn model routing and live cost monitoring for [DeepSeek Harness](https://g
 The **ModelRoute cost** tab turns routing into a number you can inspect — actual spend, what the same tokens would cost on your Opus tier, and where the difference comes from.
 
 <p align="center">
-  <img src="docs/assets/monitor-demo-en.gif" width="430" alt="Animated ModelRoute cost dashboard: demo requests arrive and actual cost, savings and tier usage update live">
+  <img src="docs/assets/monitor-demo-en.gif" width="360" alt="Animated ModelRoute cost dashboard: demo requests arrive and actual cost, savings and tier usage update live">
 </p>
 
 <p align="center"><sub>Demo animation with illustrative data. <a href="packages/dsh-model-route/docs/assets/monitor-en-light.webp">Static light screenshot</a> · <a href="packages/dsh-model-route/docs/assets/monitor-en-dark.webp">Dark mode</a>.</sub></p>
