@@ -66,10 +66,20 @@
           "cost-control"
         ],
         "sortKeys": {
-          "published": 1798778078
+          "published": 1798791027
         }
       },
       "versions": [
+        {
+          "version": "0.4.4",
+          "publishTimestamp": 1798791027,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "^0.4.0-rc.1"
+          }
+        },
         {
           "version": "0.4.3",
           "publishTimestamp": 1798778078,
