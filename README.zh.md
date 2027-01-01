@@ -34,10 +34,10 @@
 **ModelRoute 成本** 页把路由变成一个可以核对的数字：实际花了多少、同样的 token 按 Opus 档计要花多少，以及差额来自哪里。
 
 <p align="center">
-  <img src="packages/dsh-model-route/docs/assets/monitor-zh-light.webp" width="430" alt="ModelRoute 成本监控：实际成本、全 Opus 基准、按档位和会话的节省（演示数据）">
+  <img src="docs/assets/monitor-demo-zh.gif" width="430" alt="ModelRoute 成本监控动画：演示请求陆续到达，实际成本、节省金额与档位用量实时更新">
 </p>
 
-<p align="center"><sub>成本监控界面示意，使用演示数据。<a href="packages/dsh-model-route/docs/assets/monitor-zh-dark.webp">深色模式预览</a>。</sub></p>
+<p align="center"><sub>动画使用演示数据。<a href="packages/dsh-model-route/docs/assets/monitor-zh-light.webp">浅色静态截图</a> · <a href="packages/dsh-model-route/docs/assets/monitor-zh-dark.webp">深色模式</a>。</sub></p>
 
 - **实际成本对比全 Opus 基准**：显示所选时间窗口的节省金额和节省比例。
 - **按档位、按会话拆分**：请求数、token 用量、成本占比和节省比例。

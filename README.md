@@ -34,10 +34,10 @@ Per-turn model routing and live cost monitoring for [DeepSeek Harness](https://g
 The **ModelRoute cost** tab turns routing into a number you can inspect — actual spend, what the same tokens would cost on your Opus tier, and where the difference comes from.
 
 <p align="center">
-  <img src="packages/dsh-model-route/docs/assets/monitor-en-light.webp" width="430" alt="ModelRoute cost monitor showing actual cost, all-Opus baseline, savings by tier and session (illustrative demo data)">
+  <img src="docs/assets/monitor-demo-en.gif" width="430" alt="Animated ModelRoute cost dashboard: demo requests arrive and actual cost, savings and tier usage update live">
 </p>
 
-<p align="center"><sub>Live cost dashboard with illustrative demo data. <a href="packages/dsh-model-route/docs/assets/monitor-en-dark.webp">Dark-mode preview</a>.</sub></p>
+<p align="center"><sub>Demo animation with illustrative data. <a href="packages/dsh-model-route/docs/assets/monitor-en-light.webp">Static light screenshot</a> · <a href="packages/dsh-model-route/docs/assets/monitor-en-dark.webp">Dark mode</a>.</sub></p>
 
 - **Actual cost vs all-Opus baseline**, with the savings amount and rate for the selected time window.
 - **Breakdown by tier and session**: requests, token usage, cost share and savings rate.
@@ -69,7 +69,7 @@ Only requests with both an actual tier price and an Opus price count toward savi
 
 That is enough. Prices follow the bundled catalog by default; choose **Manual** under the tiers to override them. The **ModelRoute cost** tab in the right sidebar shows spend, savings and recent decisions.
 
-### Add ModelRoute to Discover
+## Add ModelRoute to Discover
 
 DeepSeek Harness ships no default plugin index. Enable **Custom plugin indexes** under **Plugins**, open **Discover → Add index source**, and enter:
 

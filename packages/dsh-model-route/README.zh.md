@@ -56,6 +56,12 @@ ModelRoute 只注册一个 provider 路由（`model-route`），里面只有一�
 
 看板记录进入 `model-route` 的路由调用的输入、输出、缓存读、缓存写 token，并按档位计价：
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ochprince/model-route/main/docs/assets/monitor-demo-zh.gif" width="430" alt="ModelRoute 成本监控动画：演示请求陆续到达，实际成本、节省金额与档位用量实时更新">
+</p>
+
+<p align="center"><sub>动画使用演示数据。<a href="https://raw.githubusercontent.com/ochprince/model-route/main/packages/dsh-model-route/docs/assets/monitor-zh-light.webp">浅色静态截图</a> · <a href="https://raw.githubusercontent.com/ochprince/model-route/main/packages/dsh-model-route/docs/assets/monitor-zh-dark.webp">深色模式</a>。</sub></p>
+
 ```text
 单次成本 = 输入/1M×输入单价 + 输出/1M×输出单价
          + 缓存读/1M×缓存读单价 + 缓存写/1M×输入单价
