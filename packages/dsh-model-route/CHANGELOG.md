@@ -6,13 +6,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [0.4.4] - 2027-01-01
-
-### Documentation
-
-- Added bilingual README hero images, cost-dashboard screenshots and product-focused quick start.
-- Added a ModelRoute Discover plugin index and expanded npm metadata for easier discovery.
-
 ## [0.4.3] - 2027-01-01
 
 ### Features
@@ -62,8 +55,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - present ModelRoute as one bundle with two settings surfaces
 
-[Unreleased]: https://github.com/ochprince/model-route/compare/v0.4.4...HEAD
-[0.4.4]: https://github.com/ochprince/model-route/compare/v0.4.3...v0.4.4
+[Unreleased]: https://github.com/ochprince/model-route/compare/v0.4.3...HEAD
 [0.4.3]: https://github.com/ochprince/model-route/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/ochprince/model-route/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/ochprince/model-route/compare/v0.4.0...v0.4.1

@@ -1,7 +1,7 @@
 {
   "name": "@ochprince/dsh-model-route",
   "description": "ModelRoute: cost-aware per-turn model routing and live cost monitoring for DeepSeek Harness",
-  "version": "0.4.4",
+  "version": "0.4.3",
   "publishConfig": {
     "access": "public"
   },
