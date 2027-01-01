@@ -329,6 +329,18 @@ try {
 		assert.deepEqual(info.context, { contextWindow: 128000 });
 	});
 
+	await check("auto reads the latest tier mapping without a volatile-update event", async () => {
+		const host = mockHost();
+		let tiers = rootConfig.tiers;
+		apply(host.ctx, { ...rootConfig, tiers: { get: () => tiers } });
+		const adapter = mockHost.registered.adapter;
+		await collect(adapter.stream(baseOptions()));
+		tiers = { ...tiers, sonnet: { ...tiers.sonnet, model: "new-sonnet" } };
+		await collect(adapter.stream(baseOptions()));
+		const models = host.requests.filter((r) => r.provider === "aiapi").map((r) => r.model);
+		assert.deepEqual(models, ["glm-5.3-flash", "new-sonnet"]);
+	});
+
 	await check("auto streams through the judged tier with failover", async () => {
 		const host = mockHost({ upstreamFailures: 1 });
 		apply(host.ctx, rootConfig);
