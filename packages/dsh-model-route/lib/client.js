@@ -1115,15 +1115,12 @@ window.__ModuleLoader__.load({
 			"guide.description": "实时查看 Opus / Sonnet / Haiku 用量与相对全 Opus 的节省",
 			"open": "打开 ModelRoute 成本监控",
 			"title": "ModelRoute 成本监控",
-			"subtitle": "全局会话 · 网关实时用量",
 			"refresh": "立即刷新",
 			"range.1h": "1 小时",
 			"range.1d": "24 小时",
 			"range.7d": "7 天",
 			"range.all": "全部",
 			"rangeLabel": "时间范围",
-			"savings": "相对全 Opus 节省",
-			"savingRate": "节省比例",
 			"requests": "请求",
 			"sessions": "会话",
 			"cacheHit": "缓存命中",
@@ -1170,7 +1167,6 @@ window.__ModuleLoader__.load({
 			"boundary.rebuild": "历史重建（压缩/重投影）",
 			"boundary.tool-calls": "累计工具结果",
 			"boundary.char-growth": "上下文增长",
-			"delegations": "委派判定",
 			"delegateTask": "子任务",
 			"delegateFallback": "判定不可用，已用兜底档位",
 			"judgeTask": "任务类型",
@@ -1192,7 +1188,6 @@ window.__ModuleLoader__.load({
 			"unknown": "未识别",
 			"unknownTier": "未识别档位",
 			"noPrice": "暂无单价",
-			"comparable": "经济性覆盖 {priced}/{total} 次请求",
 			"share": "请求占比",
 			"costShare": "成本占比",
 			"byTier": "档位用量",
@@ -1203,7 +1198,6 @@ window.__ModuleLoader__.load({
 			"noRecentDecisions": "暂无判定记录",
 			"noSessions": "暂无会话",
 			"calls": "{n} 次",
-			"updated": "更新于",
 			"live": "调用中",
 			"model": "模型",
 			"status": "状态",
@@ -1219,6 +1213,16 @@ window.__ModuleLoader__.load({
 			"tier.unknown": "未识别",
 			"savingShort": "节省",
 			"noModel": "未映射",
+			"savings": "预估节省",
+			"savingRate": "节省率",
+			"actual": "实际成本",
+			"baseline": "全用 Opus",
+			"tierLabel": "档位",
+			"portion": "占比",
+			"cacheWrite": "缓存写",
+			"updated": "最近调用",
+			"delegations": "委派记录",
+			"comparable": "共 {total} 次请求，其中 {priced} 次可与 Opus 比较",
 		};
 		const en = {
 			"tab.title": "ModelRoute Cost",
@@ -1226,15 +1230,12 @@ window.__ModuleLoader__.load({
 			"guide.description": "Live Opus / Sonnet / Haiku usage and savings versus all-Opus",
 			"open": "Open ModelRoute cost monitor",
 			"title": "ModelRoute cost monitor",
-			"subtitle": "All sessions · live gateway usage",
 			"refresh": "Refresh now",
 			"range.1h": "1 hour",
 			"range.1d": "24 hours",
 			"range.7d": "7 days",
 			"range.all": "All",
 			"rangeLabel": "Time range",
-			"savings": "Saved versus all-Opus",
-			"savingRate": "Savings rate",
 			"requests": "Requests",
 			"sessions": "Sessions",
 			"cacheHit": "Cache hit",
@@ -1281,7 +1282,6 @@ window.__ModuleLoader__.load({
 			"boundary.rebuild": "Rebuilt history (compaction)",
 			"boundary.tool-calls": "Accumulated tool results",
 			"boundary.char-growth": "Context growth",
-			"delegations": "Delegation judgments",
 			"delegateTask": "Task",
 			"delegateFallback": "Judge unavailable, fallback tier used",
 			"judgeTask": "Task",
@@ -1303,7 +1303,6 @@ window.__ModuleLoader__.load({
 			"unknown": "Unrecognized",
 			"unknownTier": "Unrecognized tier",
 			"noPrice": "Unpriced",
-			"comparable": "Economics cover {priced}/{total} requests",
 			"share": "Request share",
 			"costShare": "Cost share",
 			"byTier": "Tier usage",
@@ -1314,7 +1313,6 @@ window.__ModuleLoader__.load({
 			"noRecentDecisions": "No decision records yet",
 			"noSessions": "No sessions yet",
 			"calls": "{n} calls",
-			"updated": "Updated",
 			"live": "In flight",
 			"model": "Model",
 			"status": "Status",
@@ -1330,96 +1328,113 @@ window.__ModuleLoader__.load({
 			"tier.unknown": "Unrecognized",
 			"savingShort": "Saved",
 			"noModel": "Unmapped",
+			"savings": "Est. savings",
+			"savingRate": "Saved",
+			"actual": "Actual cost",
+			"baseline": "All Opus",
+			"tierLabel": "Tier",
+			"portion": "Share",
+			"cacheWrite": "Cache write",
+			"updated": "Last call",
+			"delegations": "Delegations",
+			"comparable": "{priced} of {total} calls comparable with Opus",
 		};
 		//#endregion
 
 		//#region styles
 		const CSS = `
-.tgm-root{--tgm-display:'Iowan Old Style','Charter','Iowan',Georgia,'Times New Roman',serif;--tgm-mono:ui-monospace,SFMono-Regular,Menlo,monospace;--tgm-hair:0.5px solid var(--dsw-alias-border-l2);flex:1 1 0;height:100%;max-height:100%;min-height:0;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:14.5px;line-height:1.6;overflow:hidden}
+.tgm-root{
+ --tgm-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+ --tgm-hair:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent);
+ --tgm-muted:var(--dsw-alias-label-secondary);
+ --tgm-blue:color-mix(in srgb,#507fff 78%,var(--dsw-alias-label-primary));
+ --tgm-profit:color-mix(in srgb,#00b18a 72%,var(--dsw-alias-label-primary));
+ --tgm-hover:color-mix(in srgb,#5482fe 7%,transparent);
+ container:monitor / inline-size;flex:1 1 0;height:100%;min-height:0;min-width:0;display:flex;flex-direction:column;
+ background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);overflow:hidden;
+ font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums
+}
 .tgm-root *,.tgm-root *::before,.tgm-root *::after{box-sizing:border-box}
-.tgm-top{position:relative;z-index:2;flex:0 0 auto;display:flex;flex-direction:column;gap:14px;padding:20px 18px 16px;border-bottom:1.5px solid color-mix(in srgb,var(--dsw-alias-label-primary) 78%,transparent);background:var(--dsw-alias-bg-base)}
-.tgm-title-row{display:flex;align-items:flex-start;gap:10px;min-width:0}
-.tgm-title-mark{flex:none;width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 11%,transparent)}
-.tgm-title-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
-.tgm-title{font-family:var(--tgm-display);font-weight:700;font-size:17.5px;line-height:24px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tgm-subtitle{font-family:var(--tgm-mono);font-size:10.5px;line-height:15px;text-transform:uppercase;letter-spacing:.09em;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tgm-refresh{width:32px;height:32px;border:0;border-radius:9px;background:transparent;color:var(--dsw-alias-label-secondary);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
-.tgm-refresh:hover:not(:disabled){color:var(--dsw-alias-label-primary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent)}
-.tgm-refresh:disabled{opacity:.45;cursor:default}
-.tgm-refresh:focus-visible,.tgm-chipbtn:focus-visible,.tgm-open:focus-visible,.tgm-section-action:focus-visible,.tgm-copy:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
-.tgm-controls{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
-.tgm-ranges{display:flex;align-items:center;gap:2px;padding:3px;border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);min-width:0;overflow:hidden}
-.tgm-chipbtn{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:22px;padding:3px 10px;border-radius:8px;cursor:pointer;white-space:nowrap}
-.tgm-chipbtn:hover{color:var(--dsw-alias-label-primary)}
-.tgm-chipbtn[data-active="true"]{background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);box-shadow:0 0 0 .5px var(--dsw-alias-border-l2)}
-.tgm-live{display:inline-flex;align-items:center;gap:5px;margin-left:auto;font-family:var(--tgm-mono);font-size:10.5px;line-height:16px;letter-spacing:.05em;color:var(--dsw-alias-brand-primary);white-space:nowrap}
-.tgm-live i{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary);animation:tgm-pulse 1.6s ease-in-out infinite;flex:none}
-.tgm-live + .tgm-updated{margin-left:0}
-@keyframes tgm-pulse{0%,100%{opacity:1}50%{opacity:.3}}
-.tgm-updated{margin-left:auto;font-family:var(--tgm-mono);font-size:10.5px;line-height:16px;letter-spacing:.04em;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tgm-top-notice{display:flex;align-items:flex-start;gap:9px;padding:9px 11px;border:var(--tgm-hair);border-radius:9px;font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-1)}
-.tgm-top-notice[data-tone="ok"]{color:var(--dsw-alias-state-success-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 32%,var(--dsw-alias-border-l2))}
-.tgm-top-notice[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 32%,var(--dsw-alias-border-l2))}
-.tgm-top-notice[data-tone="error"]{color:var(--dsw-alias-state-error-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 34%,var(--dsw-alias-border-l2))}
-.tgm-top-notice span{flex:1;min-width:0;overflow-wrap:anywhere}
-.tgm-scroll{flex:1 1 auto;min-height:0;overflow-y:scroll;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dsw-alias-label-primary) 24%,transparent) transparent;padding:22px 18px 56px;display:flex;flex-direction:column;gap:28px}
-.tgm-scroll > *{flex:0 0 auto}
-.tgm-scroll::-webkit-scrollbar{width:10px}
-.tgm-scroll::-webkit-scrollbar-track{background:transparent}
-.tgm-scroll::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--dsw-alias-label-primary) 22%,transparent);border:3px solid transparent;background-clip:padding-box;border-radius:999px}
-.tgm-scroll::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 34%,transparent);border:3px solid transparent;background-clip:padding-box}
+:where(.tgm-root) button{cursor:pointer;font:inherit;color:inherit;border:0;background:none;padding:0}
+.tgm-root button:disabled{opacity:.5;cursor:default}
+.tgm-root button:focus-visible,.tgm-open:focus-visible{outline:2px solid #5084ff;outline-offset:-2px}
+.tgm-top{display:grid;gap:10px;padding:14px 16px 0}
+.tgm-title-row,.tgm-controls,.tgm-section-head,.tgm-views{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tgm-title{margin-right:auto;font-size:15px;font-weight:650;letter-spacing:-.3px}
+.tgm-root .tgm-refresh{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--tgm-muted)}
+.tgm-refresh:hover,.tgm-ranges button:hover,.tgm-root .tgm-tier:hover{background:var(--tgm-hover)}
+.tgm-live{display:flex;align-items:center;gap:6px;color:var(--tgm-profit);font-size:11px}
+.tgm-live i{width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px #25cea920}
+.tgm-ranges{display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent)}
+.tgm-ranges button{font-size:12px;padding:4px 11px;border-radius:6px;color:var(--tgm-muted);line-height:17px}
+.tgm-ranges button[aria-pressed=true]{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);box-shadow:0 1px 4px #071b401a;font-weight:600}
+.tgm-updated{margin-left:auto;font-size:11px;color:var(--tgm-muted)}
+.tgm-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:14px 16px 32px}
+.tgm-scroll>*+*{margin-top:18px}
+.tgm-summary{
+ --glow:#6ff6d4;position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+ column-gap:12px;border-radius:16px;color:#f6faff;padding:clamp(16px,4cqi,24px);
+ background:radial-gradient(ellipse at 95% 110%,#156a794d,transparent 65%),linear-gradient(108deg,#121f3d,#162e51 62%,#103349);
+ box-shadow:0 5px 12px #1329520e,inset 0 0 0 1px #91baff30
+}
+.tgm-summary:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(#c8ecff35 .8px,transparent 1px) 0 0/13px 13px;mask-image:linear-gradient(90deg,transparent 12%,#000 72%);border-radius:inherit}
+.tgm-summary[data-negative=true]{--glow:#ffb28c}
+.tgm-caption{font-size:12px;color:#c5d8f1;letter-spacing:.4px}
+.tgm-saved{display:block;font-size:clamp(30px,8cqi,44px);font-weight:650;letter-spacing:-.045em;line-height:1.22;margin:3px 0 12px;color:var(--glow);overflow-wrap:anywhere}
+.tgm-saved[data-long=true]{font-size:clamp(20px,6cqi,34px)}
+.tgm-comparison{display:flex;flex-wrap:wrap;gap:8px clamp(16px,5cqi,38px);font-size:11px;color:#b8cde5;overflow-wrap:anywhere}
+.tgm-comparison b{display:block;font-size:clamp(14px,3.5cqi,18px);font-weight:550;color:#fff}
+.tgm-dial{display:grid;align-content:center;justify-items:center;position:relative;width:clamp(88px,26cqi,132px);aspect-ratio:1;color:var(--glow)}
+.tgm-dial svg{position:absolute;inset:0;width:100%}
+.tgm-dial strong{font-size:clamp(16px,4.4cqi,24px);color:#fff;letter-spacing:-.04em}
+.tgm-dial strong[data-long=true]{font-size:clamp(11px,3cqi,15px)}
+.tgm-dial span{font-size:11px;color:#c5d8f1}
+.tgm-coverage{grid-column:1/-1;margin-top:10px;font-size:11px;color:#ffcf94}
+.tgm-section-head{justify-content:space-between;gap:6px}
+.tgm-section-head h2{font-size:14px;margin:0;font-weight:650}
+.tgm-section-head .tgm-ranges button{font-size:11px;padding:2px 8px}
+.tgm-volume{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;font-size:12px;color:var(--tgm-muted)}
+.tgm-volume b{color:var(--dsw-alias-label-primary);font-size:14px}
+.tgm-volume b:not(:first-child){margin-left:8px}
+.tgm-bar{display:flex;gap:2px;border-radius:5px;overflow:hidden;height:9px;margin:11px 0 10px}
+.tgm-bar span{min-width:2px}
+.tgm-grid{display:grid;grid-template-columns:1.4fr .8fr .85fr 1fr 1.08fr;align-items:center;gap:6px;text-align:right;overflow-wrap:anywhere}
+.tgm-labels{color:var(--tgm-muted);font-size:11px;padding:3px 6px 7px}
+.tgm-labels span:first-child{text-align:left}
+.tgm-root .tgm-tier{width:100%;padding:11px 6px;border-top:var(--tgm-hair);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.tgm-name{display:flex;align-items:center;gap:7px;font-weight:600;text-align:left}
+.tgm-name i{flex:none;width:8px;height:8px;border-radius:3px;background:var(--tier)}
+.tgm-name svg{color:var(--tgm-muted);flex:none}
+.tgm-tier[aria-expanded=true] .tgm-name svg{transform:rotate(90deg)}
+.tgm-tier[aria-expanded=true]{background:var(--tgm-hover)}
+.tgm-count-unit{display:none}
+.tgm-share{color:var(--tgm-muted)}
+.tgm-delta{color:var(--tgm-profit);font-weight:550}
+.tgm-delta[data-negative=true]{color:var(--dsw-alias-state-error-primary)}
+.tgm-detail{background:var(--tgm-hover);padding:0 10px 10px;overflow-wrap:anywhere;font-size:12px}
+.tgm-model,.tgm-tokens{display:flex;gap:5px 16px;flex-wrap:wrap}
+.tgm-model{justify-content:space-between;font-family:var(--tgm-mono)}
+.tgm-tokens{color:var(--tgm-muted);margin-top:5px}
+.tgm-tokens b{font-weight:550;color:var(--dsw-alias-label-primary)}
+.tgm-views{gap:5px 20px;border-bottom:var(--tgm-hair)}
+.tgm-views button{padding:8px 0;color:var(--tgm-muted);font-size:14px;font-weight:550}
+.tgm-views button[aria-pressed=true]{box-shadow:inset 0 -2px var(--tgm-blue);color:var(--dsw-alias-label-primary);font-weight:650}
+.tgm-root .tgm-section-action{display:block;margin:6px auto;padding:5px 12px;color:var(--tgm-blue);font-size:12px}
+.tgm-blank{padding:30px;text-align:center;color:var(--tgm-muted)}
+.tgm-row{display:flex;align-items:center;gap:12px;padding:11px 4px;min-width:0;border-bottom:var(--tgm-hair)}
+.tgm-rank{font:12px var(--tgm-mono);color:var(--tgm-muted)}
+.tgm-row-main{flex:1;min-width:0}
+.tgm-row-title{font-weight:500;overflow-wrap:anywhere}
+.tgm-row-sub{display:flex;align-items:center;gap:3px 8px;flex-wrap:wrap;font-size:11px;color:var(--tgm-muted);margin-top:3px}
+.tgm-row-cost{text-align:right;display:grid;gap:3px;max-width:44%;overflow-wrap:anywhere}
+.tgm-row-cost span{font-size:11px;color:var(--tgm-muted)}
+
 .tgm-banner{display:flex;align-items:flex-start;gap:9px;border:var(--tgm-hair);border-radius:10px;padding:12px 14px;font-size:12.5px;line-height:19px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-1)}
 .tgm-banner[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 32%,var(--dsw-alias-border-l2))}
 .tgm-banner[data-tone="error"]{color:var(--dsw-alias-state-error-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 34%,var(--dsw-alias-border-l2))}
 .tgm-banner[data-tone="ok"]{color:var(--dsw-alias-state-success-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 32%,var(--dsw-alias-border-l2))}
 .tgm-banner-text{flex:1;min-width:0;overflow-wrap:anywhere}
 .tgm-retry{border:0;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:12px;cursor:pointer;padding:0 2px;white-space:nowrap}
-.tgm-summary{display:flex;flex-direction:column;gap:14px;min-width:0}
-.tgm-hero{position:relative;container-type:inline-size;overflow:hidden;border:var(--tgm-hair);border-radius:16px;padding:20px 20px 22px;background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,var(--dsw-alias-bg-layer-1)),var(--dsw-alias-bg-layer-1) 62%);display:flex;flex-direction:column;gap:10px}
-.tgm-hero-label{font-family:var(--tgm-mono);font-size:10.5px;line-height:16px;text-transform:uppercase;letter-spacing:.09em;color:var(--dsw-alias-label-secondary);display:flex;align-items:center;gap:6px}
-.tgm-hero-value{font-family:var(--tgm-display);font-size:40px;font-size:clamp(32px,12.4cqi,44px);line-height:1.12;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--dsw-alias-state-success-primary);width:auto;max-width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tgm-hero-value[data-negative="true"]{color:var(--dsw-alias-state-error-primary)}
-.tgm-hero-value[data-muted="true"]{font-size:22px;line-height:32px;font-weight:600;color:var(--dsw-alias-label-secondary);white-space:normal}
-.tgm-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.tgm-kpi{border:var(--tgm-hair);border-radius:12px;padding:14px 15px;background:var(--dsw-alias-bg-layer-1);min-width:0}
-.tgm-kpi-value{font-family:var(--tgm-display);font-size:24px;line-height:32px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tgm-kpi-label{font-family:var(--tgm-mono);font-size:10px;line-height:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tgm-section{display:flex;flex-direction:column;gap:16px;min-width:0}
-.tgm-section-head{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap;padding-bottom:10px;border-bottom:0.5px solid var(--dsw-alias-border-l1)}
-.tgm-section-head h2{margin:0;font-family:var(--tgm-display);font-size:18.5px;line-height:26px;font-weight:700;letter-spacing:-.005em;color:var(--dsw-alias-label-primary);white-space:nowrap}
-.tgm-section-action{margin-left:auto;border:0;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:11.5px;line-height:16px;padding:0 2px;cursor:pointer;white-space:nowrap}
-.tgm-section-action:hover{text-decoration:underline;text-underline-offset:2px}
-.tgm-section-hint{margin-left:auto;font-size:11px;line-height:17px;color:var(--dsw-alias-label-tertiary);text-align:right}
-.tgm-tiers{display:flex;flex-direction:column;gap:12px}
-.tgm-tier{position:relative;border:var(--tgm-hair);border-radius:14px;padding:16px 16px 15px;background:var(--dsw-alias-bg-layer-1);display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"top top" "model cost" "meta cost" "meter meter" "tokens save";gap:8px 16px;min-width:0;overflow:hidden}
-.tgm-tier:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--tgm-accent,var(--dsw-alias-brand-primary));opacity:.85}
-.tgm-tier[data-tier="opus"]{--tgm-accent:var(--dsw-alias-brand-primary)}
-.tgm-tier[data-tier="sonnet"]{--tgm-accent:var(--dsw-alias-state-success-primary)}
-.tgm-tier[data-tier="haiku"]{--tgm-accent:var(--dsw-alias-state-warn-primary)}
-.tgm-tier[data-tier="unknown"]{--tgm-accent:var(--dsw-alias-state-idle-primary)}
-.tgm-tier-top{grid-area:top;display:flex;align-items:center;gap:8px;min-width:0}
-.tgm-dot{width:8px;height:8px;border-radius:50%;background:var(--tgm-accent,var(--dsw-alias-brand-primary));flex:none}
-.tgm-tier-name{font-size:15px;line-height:22px;font-weight:650;letter-spacing:-.005em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tgm-tier-share{margin-left:auto;font-family:var(--tgm-mono);font-size:11.5px;line-height:18px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;flex:none}
-.tgm-tier-model{grid-area:model;font-family:var(--tgm-mono);font-size:11.5px;line-height:18px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:18px}
-.tgm-tier-cost{grid-area:cost;align-self:center;max-width:160px;text-align:right;font-family:var(--tgm-display);font-size:23px;line-height:31px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tgm-tier-meta{grid-area:meta;font-family:var(--tgm-mono);font-size:11px;line-height:17px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tgm-meter{grid-area:meter;height:9px;border-radius:99px;background:color-mix(in srgb,var(--tgm-accent,var(--dsw-alias-brand-primary)) 15%,transparent);overflow:hidden;margin-top:10px}
-.tgm-meter span{display:block;height:100%;border-radius:99px;background:var(--tgm-accent,var(--dsw-alias-brand-primary));transition:width .45s ease}
-.tgm-tier-tokens{grid-area:tokens;display:flex;gap:6px 12px;flex-wrap:wrap;font-family:var(--tgm-mono);font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary);min-width:0}
-.tgm-tier-tokens span{white-space:nowrap}
-.tgm-tier-save{grid-area:save;max-width:52%;text-align:right;font-family:var(--tgm-mono);font-size:11.5px;line-height:17px;color:var(--dsw-alias-state-success-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tgm-tier-save[data-negative="true"]{color:var(--dsw-alias-state-warn-primary)}
-.tgm-list{display:flex;flex-direction:column;border:var(--tgm-hair);border-radius:12px;overflow:hidden;background:var(--dsw-alias-bg-layer-1)}
-.tgm-row{display:flex;align-items:center;gap:12px;padding:12px 14px;min-width:0;border-top:0.5px solid var(--dsw-alias-border-l1)}
-.tgm-row:first-child{border-top:0}
-.tgm-row:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent)}
-.tgm-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.tgm-row-title{font-size:13.5px;line-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.tgm-row-sub{display:flex;align-items:center;gap:8px;font-family:var(--tgm-mono);font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden}
-.tgm-row-cost{flex:none;text-align:right;display:flex;flex-direction:column;gap:3px;font-variant-numeric:tabular-nums}
-.tgm-row-cost b{font-size:13.5px;line-height:19px;font-weight:650;white-space:nowrap}
-.tgm-row-cost span{font-family:var(--tgm-mono);font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);white-space:nowrap}
 .tgm-call-wrap{min-width:0;border-top:0.5px solid var(--dsw-alias-border-l1)}
 .tgm-call-wrap:first-child{border-top:0}
 .tgm-call{display:flex;align-items:center;gap:10px;padding:11px 14px;min-width:0;cursor:pointer}
@@ -1452,20 +1467,50 @@ window.__ModuleLoader__.load({
 .tgm-route-confidence b{font-size:12.5px;line-height:17px;font-weight:650;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;white-space:nowrap}
 .tgm-route-confidence span{font-family:var(--tgm-mono);font-size:10px;line-height:15px;color:var(--dsw-alias-label-secondary);white-space:nowrap}
 .tgm-chip{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:46px;padding:3px 8px;border-radius:7px;font-size:11.5px;line-height:18px;font-weight:650;letter-spacing:.01em;color:var(--dsw-alias-label-primary);background:color-mix(in srgb,var(--tgm-accent,var(--dsw-alias-brand-primary)) 13%,transparent)}
-.tgm-chip[data-tier="opus"]{--tgm-accent:var(--dsw-alias-brand-primary)}
-.tgm-chip[data-tier="sonnet"]{--tgm-accent:var(--dsw-alias-state-success-primary)}
-.tgm-chip[data-tier="haiku"]{--tgm-accent:var(--dsw-alias-state-warn-primary)}
-.tgm-chip[data-tier="unknown"]{--tgm-accent:var(--dsw-alias-state-idle-primary)}
 .tgm-dots{display:inline-flex;gap:4px;align-items:center;flex:none}
 .tgm-dots i{width:6px;height:6px;border-radius:50%;background:var(--tgm-accent,var(--dsw-alias-brand-primary));display:block}
-.tgm-copy{border:0;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:11.5px;line-height:16px;padding:0 2px;cursor:pointer;white-space:nowrap}
 .tgm-empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:36px 18px;border:0.5px dashed var(--dsw-alias-border-l2);border-radius:14px;text-align:center;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px}
 .tgm-empty-mark{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,transparent)}
 .tgm-open{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 .tgm-open:hover{color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,transparent)}
-@media (max-width:380px){.tgm-top{padding-left:12px;padding-right:12px}.tgm-scroll{padding-left:12px;padding-right:12px;gap:22px}.tgm-tier{padding:13px 13px 12px;gap:7px 12px}.tgm-tier-cost{font-size:20px;line-height:27px;max-width:120px}.tgm-hero{padding:17px 15px 19px}.tgm-kpi{padding:12px 12px}.tgm-kpi-value{font-size:21px;line-height:28px}}
-@media (max-width:340px){.tgm-kpis{grid-template-columns:1fr 1fr}}
-@media (prefers-reduced-motion:reduce){.tgm-meter span{transition:none}.tgm-live i{animation:none}}
+.tgm-call-meta,.tgm-delegate-row .tgm-route-preview{overflow-wrap:anywhere;white-space:normal;overflow:visible}
+.tgm-delegate-row{cursor:default}
+.tgm-call{padding:10px 3px}
+@container monitor (min-width:620px){
+ .tgm-top{align-items:center;flex-wrap:wrap}
+ .tgm-controls{order:2;flex-wrap:wrap}
+ .tgm-title-row{display:contents}
+ .tgm-top{display:flex;gap:8px}
+ .tgm-title{margin-right:auto}
+ .tgm-updated{order:1;margin:0 4px 0 0}
+ .tgm-root .tgm-refresh{order:3;margin:0}
+}
+@container monitor (max-width:420px){
+ .tgm-top{padding:10px 12px 0;gap:6px}
+ .tgm-scroll{padding:10px 12px 24px}
+ .tgm-ranges button{padding:3px 7px;font-size:11px}
+ .tgm-grid{grid-template-columns:1.3fr .7fr .85fr 1fr 1fr;gap:4px}
+ .tgm-root .tgm-tier,.tgm-labels{padding-inline:1px;font-size:12px}
+ .tgm-name{gap:4px}
+ .tgm-row,.tgm-call{gap:6px}
+ .tgm-summary{padding:14px;column-gap:6px}
+ .tgm-section-head .tgm-ranges button{padding:3px 6px}
+}
+@container monitor (max-width:355px){
+ .tgm-grid{grid-template-columns:1.3fr .85fr 1fr 1fr}
+ .tgm-tier .tgm-count{grid-column:1;grid-row:2;text-align:left;color:var(--tgm-muted);font-size:11px;padding-left:12px}
+ .tgm-labels .tgm-count{display:none}
+ .tgm-count-unit{display:inline}
+ .tgm-updated{font-size:10px}
+ .tgm-views{gap:12px}
+ .tgm-views button{font-size:12px}
+ .tgm-summary{padding:12px}
+ .tgm-comparison{gap:4px 12px}
+ .tgm-dial{width:80px}
+ .tgm-call{flex-wrap:wrap}
+ .tgm-route-confidence span{white-space:normal;max-width:64px}
+}
+
 `;
 		//#endregion
 
@@ -1477,6 +1522,7 @@ window.__ModuleLoader__.load({
 			try {
 				return new Intl.NumberFormat(undefined, {
 					style: "currency",
+					currencyDisplay: "narrowSymbol",
 					currency: currency || "USD",
 					minimumFractionDigits: digits,
 					maximumFractionDigits: digits,
@@ -1611,11 +1657,7 @@ window.__ModuleLoader__.load({
 		/** Delegation-time judgments (route_tier), each with the task it judged. */
 		function DelegationList({ rows, t }) {
 			if (!Array.isArray(rows) || rows.length === 0) return null;
-			return h("section", { className: "tgm-section" },
-				h("div", { className: "tgm-section-head" },
-					h("h2", null, t("delegations")),
-					h("span", null, rows.length > 0 ? clock(rows[0].at) : "")),
-				h("div", { className: "tgm-list" }, rows.slice(0, 6).map((row, index) => {
+			return h("div", { className: "tgm-list" }, rows.map((row, index) => {
 					const meta = [
 						clock(row.at),
 					`${row.provider ? `${row.provider}/` : ""}${row.model ?? "—"}`,
@@ -1631,13 +1673,13 @@ window.__ModuleLoader__.load({
 					h("div", { className: "tgm-call-main" },
 						h("div", { className: "tgm-route-preview" }, row.task || t("delegateTask")),
 						h("div", { className: "tgm-call-meta" }, meta)));
-				})));
+				}));
 		}
 
 		function tierColor(tier) {
-			if (tier === "opus") return "var(--dsw-alias-brand-primary)";
-			if (tier === "sonnet") return "var(--dsw-alias-state-success-primary)";
-			if (tier === "haiku") return "var(--dsw-alias-state-warn-primary)";
+			if (tier === "opus") return "#6485ff";
+			if (tier === "sonnet") return "#13b7ac";
+			if (tier === "haiku") return "#f3a635";
 			return "var(--dsw-alias-state-idle-primary)";
 		}
 
@@ -1688,7 +1730,7 @@ window.__ModuleLoader__.load({
 					controller?.abort();
 				};
 			}, [range, tick]);
-			return state;
+			return state.data && state.data.range !== range ? { ...state, data: null, loading: !state.error } : state;
 		}
 
 		//#endregion
@@ -1771,26 +1813,19 @@ window.__ModuleLoader__.load({
 
 		//#region atoms
 		function RangeTabs({ range, onChange, t }) {
-			return h("div", { className: "tgm-ranges", role: "tablist", "aria-label": t("rangeLabel") },
+			return h("div", { className: "tgm-ranges", role: "group", "aria-label": t("rangeLabel") },
 				RANGES.map((value) => h("button", {
 					key: value,
 					type: "button",
-					role: "tab",
 					className: "tgm-chipbtn",
-					"aria-selected": range === value,
+					"aria-pressed": range === value,
 					"data-active": range === value,
 					onClick: () => onChange(value),
 				}, t(`range.${value}`))));
 		}
 
-		function Kpi({ label, value }) {
-			return h("div", { className: "tgm-kpi" },
-				h("div", { className: "tgm-kpi-value", title: value }, value),
-				h("div", { className: "tgm-kpi-label" }, label));
-		}
-
 		function TierChip({ tier, t }) {
-			return h("span", { className: "tgm-chip", "data-tier": tier ?? "unknown" }, tierName(tier, t));
+			return h("span", { className: "tgm-chip", style: { "--tgm-accent": tierColor(tier) } }, tierName(tier, t));
 		}
 
 		function Banner({ tone = "info", children, action }) {
@@ -1806,50 +1841,110 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 
-		//#region tier cards
-		function TierCard({ row, gateway, t, currency }) {
-			const label = tierName(row.tier, t);
-			const top = Array.isArray(row.models) && row.models.length > 0 ? row.models[0] : null;
-			const mapped = row.tier === "unknown" ? null : modelLabel(gateway, row.tier);
-			const model = top
-				? `${top.provider ? `${top.provider}/` : ""}${top.model}`
-				: mapped ?? (row.tier === "unknown" ? t("unknownTier") : null);
-			const modelExtra = Array.isArray(row.models) && row.models.length > 1 ? ` +${row.models.length - 1}` : "";
-			const hasCost = row.pricedRequests > 0;
-			const hasSavings = row.comparableRequests > 0;
-			return h("div", { className: "tgm-tier", "data-tier": row.tier, "data-tgm-tier": row.tier },
-				h("div", { className: "tgm-tier-top" },
-					h("span", { className: "tgm-dot" }),
-					h("span", { className: "tgm-tier-name", title: label }, label),
-					h("span", { className: "tgm-tier-share", title: t("share") }, percent(row.share))),
-				h("div", { className: "tgm-tier-model", title: `${model ?? ""}${modelExtra}` }, `${model ?? t("noModel")}${modelExtra}`),
-				h("div", { className: "tgm-tier-cost", title: hasCost ? money(row.cost, currency) : t("noPrice") },
-					hasCost ? money(row.cost, currency) : "—"),
-				h("div", { className: "tgm-tier-meta" }, t("calls", { n: row.requests })),
-				h("div", { className: "tgm-meter" }, h("span", { style: { width: `${Math.max(0, Math.min(1, row.share)) * 100}%` } })),
-				h("div", { className: "tgm-tier-tokens" },
-					h("span", { title: `${t("input")}: ${row.inputTokens}` }, `↑${compact(row.inputTokens)}`),
-					h("span", { title: `${t("output")}: ${row.outputTokens}` }, `↓${compact(row.outputTokens)}`),
-					h("span", { title: `${t("cacheRead")}: ${row.cacheReadTokens}` }, `⚡${compact(row.cacheReadTokens)}`)),
-				h("div", {
-					className: "tgm-tier-save",
-					"data-negative": hasSavings && row.savings < 0,
-					title: hasSavings ? `${t("savings")} ${money(row.savings, currency)}` : t("noPrice"),
-				}, hasSavings
-					? `${t("savingShort")} ${money(row.savings, currency)}`
-					: t("noPrice")));
+		//#region cost and tier breakdown
+		function SavingsDial({ rate, t }) {
+			const progress = Math.max(0, Math.min(1, rate ?? 0));
+			return h("div", { className: "tgm-dial" },
+				h("svg", { viewBox: "0 0 112 112", fill: "none", "aria-hidden": true },
+					h("circle", { cx: 56, cy: 56, r: 54, stroke: "#b7eaff75", strokeWidth: 3, pathLength: 120, strokeDasharray: "0.3 1.7" }),
+					h("circle", { cx: 56, cy: 56, r: 46, stroke: "#ffffff20", strokeWidth: 6 }),
+					progress > 0 && h("circle", {
+						cx: 56, cy: 56, r: 46, stroke: "currentColor", strokeWidth: 6,
+						transform: "rotate(-90 56 56)", pathLength: 100, strokeDasharray: `${100 * progress} 100`,
+						strokeLinecap: "round",
+					})),
+				h("strong", { "data-long": percent(rate).length > 6 }, percent(rate)),
+				h("span", null, t("savingRate")));
 		}
+
+		function CostSummary({ totals, t, currency }) {
+			const priced = totals.comparableRequests > 0 && totals.comparableOpusCost > 0;
+			const negative = priced && totals.savings < 0;
+			const partial = totals.comparableRequests < totals.requests;
+			const saved = priced ? money(totals.savings, currency) : "—";
+			return h("section", { className: "tgm-summary", "data-negative": negative },
+				h("div", { className: "tgm-figures" },
+					h("div", { className: "tgm-caption" }, t("savings"), " · ", currency),
+					h("strong", { className: "tgm-saved", "data-long": saved.length > 9 }, saved),
+					h("div", { className: "tgm-comparison" },
+						h("div", null, t("actual"), h("b", null, totals.pricedRequests ? money(totals.cost, currency) : "—")),
+						h("div", null, t("baseline"), h("b", null, priced ? money(totals.comparableOpusCost, currency) : "—")))),
+				h(SavingsDial, { rate: priced ? totals.savingsRate : null, t }),
+				partial && h("div", { className: "tgm-coverage" },
+					t("comparable", { priced: totals.comparableRequests, total: totals.requests })));
+		}
+
+		function TierDetails({ row, gateway, t }) {
+			const models = row.models ?? [];
+			return h("div", { className: "tgm-detail" },
+				models.length ? models.map(({ provider, model, requests }) =>
+					h("div", { className: "tgm-model", key: `${provider}/${model}` },
+						h("span", null, provider ? `${provider}/${model}` : model),
+						models.length > 1 && h("span", null, t("calls", { n: requests }))))
+					: h("div", { className: "tgm-model" }, modelLabel(gateway, row.tier) || t("noModel")),
+				h("div", { className: "tgm-tokens" },
+					["input", "output", "cacheRead", "cacheWrite"].map((key) => {
+						const value = row[`${key}Tokens`] ?? 0;
+						if (key === "cacheWrite" && !value) return null;
+						return h("span", { key, title: value.toLocaleString() }, t(key), " ", h("b", null, compact(value)));
+					})));
+		}
+
+		function TierUsage({ row, t, currency, gateway, metric }) {
+			const [open, setOpen] = React.useState(false);
+			return h("div", { "data-tgm-tier": row.tier, style: { "--tier": tierColor(row.tier) } },
+				h("button", {
+					type: "button", className: "tgm-grid tgm-tier", "aria-expanded": open,
+					onClick: () => setOpen((value) => !value),
+				},
+					h("span", { className: "tgm-name" },
+						h("i", { "aria-hidden": true }), tierName(row.tier, t),
+						h("svg", { viewBox: "0 0 12 12", width: 12, height: 12, "aria-hidden": true },
+							h("path", { d: "M4 2.5 7.5 6 4 9.5", fill: "none", stroke: "currentColor", strokeWidth: 1.5 }))),
+					h("span", { className: "tgm-count" }, row.requests.toLocaleString(), h("span", { className: "tgm-count-unit" }, " ", t("requests"))),
+					h("span", { className: "tgm-share" }, metric === "costShare" && row.pricedRequests === 0 && row.requests > 0 ? "—" : percent(row[metric])),
+					h("b", null, row.pricedRequests ? money(row.cost, currency) : "—"),
+					h("span", { className: "tgm-delta", "data-negative": row.savings < 0 },
+						row.comparableRequests ? money(row.savings, currency) : "—")),
+				open && h(TierDetails, { row, gateway, t }));
+		}
+
+		function TierBreakdown({ data, t }) {
+			const [byCost, setByCost] = React.useState(false);
+			const metric = byCost && data.totals.cost > 0 ? "costShare" : "share";
+			return h("section", { className: "tgm-section" },
+				h("div", { className: "tgm-section-head" },
+					h("div", { className: "tgm-volume" },
+						h("b", null, data.totals.requests.toLocaleString()), t("requests"),
+						h("b", null, data.totals.sessions.toLocaleString()), t("sessions")),
+					h("div", { className: "tgm-ranges", role: "group", "aria-label": t("byTier") },
+						["share", "costShare"].map((key) => h("button", {
+							key, type: "button", "aria-pressed": metric === key,
+							disabled: key === "costShare" && !(data.totals.cost > 0),
+							onClick: () => setByCost(key === "costShare"),
+						}, t(key))))),
+				h("div", { className: "tgm-bar", "aria-hidden": true },
+					data.tiers.map((row) => row[metric] > 0 && h("span", {
+						key: row.tier, style: { flexGrow: row[metric], background: tierColor(row.tier) },
+					}))),
+				h("div", { className: "tgm-grid tgm-labels" },
+					h("span", null, t("tierLabel")), h("span", { className: "tgm-count" }, t("requests")),
+					h("span", null, t("portion")), h("span", null, t("cost")), h("span", null, t("savingShort"))),
+				data.tiers.map((row) => h(TierUsage, { key: row.tier, row, t, currency: data.currency, gateway: data.gateway, metric })));
+		}
+
 		//#endregion
 
 		//#region sessions + recent
-		function SessionRowView({ row, t, currency, title }) {
+		function SessionRowView({ row, t, currency, title, rank }) {
 			const tiers = Object.entries(row.tiers ?? {}).sort((left, right) => right[1] - left[1]);
 			const display = typeof title === "string" && title.trim() !== "" ? title : shortSession(row.sessionId);
 			return h("div", { className: "tgm-row" },
+				h("span", { className: "tgm-rank" }, String(rank).padStart(2, "0")),
 				h("div", { className: "tgm-row-main" },
 					h("div", { className: "tgm-row-title", title: row.sessionId }, display),
 					h("div", { className: "tgm-row-sub" },
-						h("span", null, t("calls", { n: row.requests })),
+						h("span", null, t("calls", { n: row.requests.toLocaleString() })),
 						tiers.length > 0 ? h("span", { className: "tgm-dots" }, tiers.map(([tier, count]) => h("i", {
 							key: tier,
 							title: `${tierName(tier, t)}: ${count}`,
@@ -1886,6 +1981,7 @@ window.__ModuleLoader__.load({
 			const judgeFamily = judge?.judgeFamily ?? null;
 			const details = [];
 			details.push([t("preview"), preview]);
+			details.push([t("model"), model]);
 			details.push([t("judgeModel"), `${judgeModel ?? "—"}${judgeFamily ? ` (${judgeFamily})` : ""}`]);
 			details.push([t("selectedTier"), tierName(row.tier, t)]);
 			details.push([t("judgeReason"), judge?.reason ?? "—"]);
@@ -1929,7 +2025,7 @@ window.__ModuleLoader__.load({
 			},
 				h(TierChip, { tier: row.tier, t }),
 				h("div", { className: "tgm-call-main" },
-					h("div", { className: "tgm-route-preview" }, preview),
+					h("div", { className: "tgm-route-preview", title: preview }, preview),
 					h("div", { className: "tgm-call-meta" }, meta)),
 				h("div", { className: "tgm-route-confidence" },
 					h("b", null, confidence !== null && confidence !== undefined ? percent(confidence) : "—"),
@@ -1945,39 +2041,42 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 
+		function Activity({ data, t, useSessions }) {
+			const [selected, setSelected] = React.useState(data.totals.requests ? "bySession" : "delegations");
+			const [expanded, setExpanded] = React.useState(false);
+			const sessions = data.sessions ?? [];
+			const recent = [...(data.recent ?? [])].sort((a, b) => (b.lastAt ?? b.at) - (a.lastAt ?? a.at));
+			const delegations = data.delegations ?? [];
+			const views = { bySession: sessions, recent };
+			if (delegations.length) views.delegations = delegations;
+			const view = views[selected] ? selected : "bySession";
+			const rows = views[view];
+			const visible = expanded ? rows : rows.slice(0, 5);
+			return h("section", { className: "tgm-section" },
+				h("div", { className: "tgm-views" }, Object.keys(views).map((key) =>
+					h("button", {
+						type: "button", key, "aria-pressed": view === key,
+						onClick: () => { setSelected(key); setExpanded(false); },
+					}, t(key)))),
+				!rows.length ? h("div", { className: "tgm-blank" }, t(view === "recent" ? "noRecentDecisions" : "noSessions"))
+				: view === "delegations" ? h(DelegationList, { rows: visible, t })
+				: h("div", { className: "tgm-list" }, visible.map((row, index) =>
+					view === "bySession"
+						? h(SessionRow, { key: row.sessionId, rank: index + 1, row, t, currency: data.currency, useSessions })
+						: h(RecentRoute, { key: `${row.at}-${row.sessionId}-${row.turn}`, row, t, currency: data.currency }))),
+				rows.length > 5 && h("button", {
+					type: "button", className: "tgm-section-action", "aria-expanded": expanded,
+					onClick: () => setExpanded((value) => !value),
+				}, expanded ? t("less") : `${t("more")} (${rows.length})`));
+		}
+
 		//#region monitor body
 		function MonitorBody(props) {
 			const { t, useSessions } = props;
 			const [range, setRange] = React.useState("all");
 			const [tick, setTick] = React.useState(0);
 			const { data, error, loading } = useSnapshot(range, tick);
-			const [showAllSessions, setShowAllSessions] = React.useState(false);
-			const [showAllRecent, setShowAllRecent] = React.useState(false);
-			React.useEffect(() => {
-				setShowAllSessions(false);
-				setShowAllRecent(false);
-			}, [range]);
-
 			const totals = data?.totals;
-			const sessions = data?.sessions ?? [];
-			const tiers = data?.tiers ?? [];
-			const recent = (data?.recent ?? [])
-			.slice(0, 12)
-			.slice()
-			.sort((left, right) => (right.lastAt ?? right.at ?? 0) - (left.lastAt ?? left.at ?? 0));
-			const delegations = data?.delegations ?? [];
-			const visibleSessions = sessions.slice(0, showAllSessions ? 12 : 4);
-			const visibleRecent = recent.slice(0, showAllRecent ? 12 : 6);
-			const priced = totals?.comparableRequests > 0 && (totals?.comparableOpusCost ?? 0) > 0;
-			const comparable = totals?.requests > 0 && totals.comparableRequests < totals.requests;
-			const savings = Number.isFinite(totals?.savings)
-				? totals.savings
-				: (totals?.comparableOpusCost ?? 0) - (totals?.comparableCost ?? 0);
-			const savingsRate = priced
-				? (Number.isFinite(totals?.savingsRate)
-					? totals.savingsRate
-					: (totals.comparableOpusCost > 0 ? savings / totals.comparableOpusCost : 0))
-				: null;
 			const lastAt = totals?.lastAt;
 			return h("div", {
 				className: "tgm-root",
@@ -1987,10 +2086,10 @@ window.__ModuleLoader__.load({
 			h("style", null, CSS),
 			h("header", { className: "tgm-top" },
 				h("div", { className: "tgm-title-row" },
-					h("div", { className: "tgm-title-mark" }, h(MonitorIcon, { size: 17 })),
-					h("div", { className: "tgm-title-copy" },
-						h("div", { className: "tgm-title" }, t("title")),
-						h("div", { className: "tgm-subtitle" }, t("subtitle"))),
+					h(MonitorIcon, { size: 22 }),
+					h("div", { className: "tgm-title" }, t("title")),
+					h("span", { className: "tgm-updated", title: lastAt ? clock(lastAt) : "" },
+						lastAt ? `${t("updated")} ${timeAgo(lastAt)}` : ""),
 					h("button", {
 						type: "button",
 						className: "tgm-refresh",
@@ -2003,78 +2102,20 @@ window.__ModuleLoader__.load({
 					data?.pending?.count > 0 ? h("span", { className: "tgm-live", role: "status", title: data.pending.ms > 0 ? `${Math.round(data.pending.ms / 1000)}s` : "" },
 						h("i", { "aria-hidden": "true" }),
 						t("live"),
-						data.pending.count > 1 ? ` · ${data.pending.count}` : "") : null,
-					h("span", { className: "tgm-updated", title: lastAt ? clock(lastAt) : "" },
-						lastAt ? `${t("updated")} ${timeAgo(lastAt)}` : ""))),
-			h("div", { className: "tgm-scroll" },
+						data.pending.count > 1 ? ` · ${data.pending.count}` : "") : null)),
+			h("div", { className: "tgm-scroll", key: range },
 				error ? h(Banner, {
 					tone: "error",
 					action: h("button", { type: "button", className: "tgm-retry", onClick: () => setTick((value) => value + 1) }, t("retry")),
 				}, `${t("error")}: ${error.message}`) : null,
 				data?.gateway?.found === false ? h(Banner, { tone: "warn" }, t("gatewayMissing")) : null,
 				!data && loading ? h("div", { className: "tgm-empty" }, h("span", null, t("loading"))) : null,
-				data && totals?.requests === 0 ? h(EmptyState, { t }) : null,
+				data && totals?.requests === 0 && !data.delegations?.length ? h(EmptyState, { t }) : null,
 				data && totals?.requests > 0 ? h(Fragment, null,
-					h("section", { className: "tgm-summary" },
-						h("div", { className: "tgm-hero" },
-							h("div", { className: "tgm-hero-label" }, t("savings")),
-							h("div", {
-								className: "tgm-hero-value",
-								"data-negative": priced && savings < 0,
-								"data-muted": !priced,
-							}, priced ? money(savings, data.currency) : t("noPrice"))),
-						h("div", { className: "tgm-kpis" },
-							h(Kpi, { label: t("requests"), value: compact(totals.requests) }),
-							h(Kpi, { label: t("sessions"), value: compact(totals.sessions) }),
-							h(Kpi, { label: t("savingRate"), value: priced ? percent(savingsRate, 2) : "—" }))),
-					comparable || (totals.pricedRequests > 0 && totals.comparableRequests === 0)
-						? h(Banner, { tone: "warn" }, t("comparable", { priced: totals.comparableRequests, total: totals.requests }))
-						: null,
-					h("section", { className: "tgm-section" },
-						h("div", { className: "tgm-section-head" },
-							h("h2", null, t("byTier"))),
-						h("div", { className: "tgm-tiers" },
-							tiers.map((row) => h(TierCard, {
-								key: row.tier,
-								row,
-								gateway: data.gateway,
-								t,
-								currency: data.currency,
-							})))),
-					h("section", { className: "tgm-section" },
-						h("div", { className: "tgm-section-head" },
-							h("h2", null, t("bySession")),
-							sessions.length > 4 ? h("button", {
-								type: "button",
-								className: "tgm-section-action",
-								onClick: () => setShowAllSessions((value) => !value),
-							}, showAllSessions ? t("less") : t("more")) : null),
-						sessions.length > 0
-							? h("div", { className: "tgm-list" }, visibleSessions.map((row) => h(SessionRow, {
-								key: row.sessionId,
-								row,
-								t,
-								currency: data.currency,
-								useSessions,
-							})))
-							: h("div", { className: "tgm-list" }, h("div", { className: "tgm-row" }, h("div", { className: "tgm-row-main" }, h("div", { className: "tgm-row-sub" }, t("noSessions")))))),
-					h("section", { className: "tgm-section" },
-						h("div", { className: "tgm-section-head" },
-							h("h2", null, t("recent")),
-							recent.length > 6 ? h("button", {
-								type: "button",
-								className: "tgm-section-action",
-								onClick: () => setShowAllRecent((value) => !value),
-							}, showAllRecent ? t("less") : t("more")) : null),
-						recent.length > 0
-							? h("div", { className: "tgm-list" }, visibleRecent.map((row, index) => h(RecentRoute, {
-								key: `${row.at}-${index}-${row.sessionId ?? ""}-${row.turn ?? ""}`,
-								row,
-								t,
-								currency: data.currency,
-							})))
-							: h("div", { className: "tgm-list" }, h("div", { className: "tgm-row" }, h("div", { className: "tgm-row-main" }, h("div", { className: "tgm-row-sub" }, t("noRecentDecisions"))))))) : null,
-				h(DelegationList, { rows: delegations, t })));
+					h(CostSummary, { totals, t, currency: data.currency }),
+					h(TierBreakdown, { data, t }),
+					h(Activity, { key: range, data, t, useSessions }))
+					: data?.delegations?.length ? h(Activity, { key: range, data, t, useSessions }) : null));
 		}
 		//#endregion
 

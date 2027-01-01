@@ -505,7 +505,7 @@ body{display:flex;align-items:flex-start;justify-content:flex-start;padding:20px
 <script src="https://unpkg.com/preact@10.25.4/hooks/dist/hooks.umd.js"></script>
 <script src="https://unpkg.com/preact@10.25.4/compat/dist/compat.umd.js"></script>
 <script>
-window.__ModuleLoader__ = { load(entry) { const module = { exports: {} }; const exports = module.exports; const require = (name) => { if (name === "react") return window.preactCompat; throw new Error("preview require: " + name); }; const result = entry.factory(require); window.__tgmPreview = result; } };
+window.__ModuleLoader__ = { load(entry) { const module = { exports: {} }; const exports = module.exports; const require = (name) => { if (name === "react") return window.preactCompat; if (name === "react/jsx-runtime") return { jsx: preact.h, jsxs: preact.h }; throw new Error("preview require: " + name); }; const result = entry.factory(require); window.__tgmPreview = result; } };
 </script>
 <script>${source}</script>
 <script>

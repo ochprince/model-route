@@ -649,4 +649,43 @@ const { buildPlan, getPath } = exports;
 	ok("a tier succeeds only with a complete primary response");
 }
 
+// Exercise the rendered dashboard with the same aggregate shape as the host.
+{
+	const { aggregateRecords } = await import("../lib/model.js");
+	const record = { at: Date.now(), sessionId: "demo", tier: "sonnet", usage: { inputTokens: 1_000_000 } };
+	const render = (prices) => {
+		const data = { ...aggregateRecords([record], prices), currency: "USD" };
+		const elements = [];
+		const walk = (node) => {
+			if (Array.isArray(node)) return node.map(walk).join("");
+			if (node == null || typeof node === "boolean") return "";
+			if (typeof node !== "object") return String(node);
+			if (typeof node.type === "function") return walk(node.type(node.props));
+			const text = walk(node.props.children);
+			elements.push({ ...node.props, text });
+			return text;
+		};
+		const original = reactStub.useState;
+		reactStub.useState = (value) => value?.loading === true ? [{ data }, () => {}] : original(value);
+		try {
+			walk(exports.MonitorBody({ t: (key) => exports.zh[key] }));
+		} finally {
+			reactStub.useState = original;
+		}
+		return (name) => elements.filter((el) => el.className?.split(" ").includes(name));
+	};
+	const priced = render({ opus: { input: 10 }, sonnet: { input: 2 } });
+	assert.equal(priced("tgm-bar").length, 1);
+	assert.equal(priced("tgm-tier").length, 3);
+	assert.match(priced("tgm-dial")[0].text, /80[.]0%/);
+	assert.match(priced("tgm-comparison")[0].text, /实际成本.*2[.]00.*全用 Opus.*10[.]00/);
+	const loss = render({ opus: { input: 1 }, sonnet: { input: 2 } });
+	assert.equal(loss("tgm-summary")[0]["data-negative"], true);
+	assert.match(loss("tgm-dial")[0].text, /-100[.]0%/);
+	const missing = render({});
+	assert.equal(missing("tgm-saved")[0].text, "—");
+	assert.equal(missing("tgm-coverage").length, 1);
+	ok("dashboard shows a shared tier bar, comparable costs, losses and missing prices");
+}
+
 console.log(`client-panel: ${checks} checks passed`);
