@@ -1,9 +1,6 @@
 # ModelRoute: one bundle, one Host row. The row carries the LLM gateway, the
 # delegation tool, the usage observer and their shared Config. The same package
-# declares the browser half (Models card, Plugins page settings, cost sidebar).
-#
-# The defaults are enough to install. Choose tier models in Models → ModelRoute
-# and, if needed, edit prices on the bundle's Plugins page.
+# declares the browser half (Models card and cost sidebar).
 - insert:
     - id: llm-model-route
       name: "@ochprince/dsh-model-route"

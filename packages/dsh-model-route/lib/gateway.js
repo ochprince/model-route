@@ -17,6 +17,7 @@
  * multi-protocol endpoints) stays with the standard provider adapter
  * (`@deepseek-ai/dsh-llm-pi-ai`), which this bundle mounts alongside.
  */
+import { probeTier } from "./probe.js";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -49,6 +50,7 @@ const NS = "llm-model-route";
 
 //#region judge test route
 const JUDGE_TEST_PATH = "/model-route/judge-test";
+const TIER_TEST_PATH = "/model-route/tier-test";
 
 /** One draft router config from the panel's test request, validated by shape. */
 function judgeRouterDraft(body) {
@@ -936,56 +938,63 @@ function apply(ctx, config) {
 	/**
 	 * The panel's "test" button needs a real judge call with the values staged in
 	 * the form (including a key that is not saved yet). The browser cannot make
-	 * that call — the credential lives on the host — so the host exposes one
-	 * same-origin route that runs the same `runJudge` a request would.
+	 * that call directly. Both judge and tier probes run on the host so the
+	 * browser never needs to read stored credentials.
 	 */
 	try {
 		ctx.inject(["webServer"], (webCtx) => {
-			webCtx.effect(() => webCtx.webServer.register({
-				kind: "exact",
-				path: JUDGE_TEST_PATH,
-				handler: async (req, res) => {
-					if (req.method !== "POST") {
-						res.writeHead(405);
-						res.end();
-						return;
-					}
-					if (String(req.headers["sec-fetch-site"] ?? "") === "cross-site" || !String(req.headers["content-type"] ?? "").includes("application/json")) {
-						respondJson(res, 403, { ok: false, error: "same-origin JSON requests only" });
-						return;
-					}
-					let body;
-					try {
-						body = await readJsonBody(req);
-					} catch (error) {
-						respondJson(res, 400, { ok: false, error: String(error?.message ?? error) });
-						return;
-					}
-					const started = Date.now();
-					try {
-						const key = typeof body.key === "string" && body.key.trim() !== "" ? body.key.trim() : undefined;
-						const decision = await runJudge(judgeRouterDraft(body), judgeTestOptions(cfg().route, body.sample), { overrideKey: key });
-						respondJson(res, 200, {
-							ok: true,
-							ms: Date.now() - started,
-							tier: decision.tier,
-							confidence: decision.confidence ?? null,
-							task: decision.task ?? null,
-							reason: decision.reason ?? "",
-						});
-					} catch (error) {
-						respondJson(res, 200, {
-							ok: false,
-							ms: Date.now() - started,
-							code: error?.code ?? null,
-							error: String(error?.message ?? error),
-						});
-					}
-				},
-			}), "model-route: judge test route");
+			for (const path of [JUDGE_TEST_PATH, TIER_TEST_PATH]) {
+				webCtx.effect(() => webCtx.webServer.register({
+					kind: "exact",
+					path,
+					handler: async (req, res) => {
+						if (req.method !== "POST") {
+							res.writeHead(405);
+							res.end();
+							return;
+						}
+						if (String(req.headers["sec-fetch-site"] ?? "") === "cross-site" || !String(req.headers["content-type"] ?? "").includes("application/json")) {
+							respondJson(res, 403, { ok: false, error: "same-origin JSON requests only" });
+							return;
+						}
+						let body;
+						try {
+							body = await readJsonBody(req);
+						} catch (error) {
+							respondJson(res, 400, { ok: false, error: String(error?.message ?? error) });
+							return;
+						}
+						const started = Date.now();
+						try {
+							if (path === TIER_TEST_PATH) {
+								await probeTier(ctx.llm, cfg().route, body);
+								respondJson(res, 200, { ok: true, ms: Date.now() - started });
+								return;
+							}
+							const key = typeof body.key === "string" && body.key.trim() !== "" ? body.key.trim() : undefined;
+							const decision = await runJudge(judgeRouterDraft(body), judgeTestOptions(cfg().route, body.sample), { overrideKey: key });
+							respondJson(res, 200, {
+								ok: true,
+								ms: Date.now() - started,
+								tier: decision.tier,
+								confidence: decision.confidence ?? null,
+								task: decision.task ?? null,
+								reason: decision.reason ?? "",
+							});
+						} catch (error) {
+							respondJson(res, 200, {
+								ok: false,
+								ms: Date.now() - started,
+								code: error?.code ?? null,
+								error: String(error?.message ?? error),
+							});
+						}
+					},
+				}), `model-route: ${path}`);
+			}
 		});
 	} catch (error) {
-		ctx.logger.warn(`model-route: judge test route registration skipped (${error?.message ?? error})`);
+		ctx.logger.warn(`model-route: model test route registration skipped (${error?.message ?? error})`);
 	}
 
 	ctx.on("loader/volatile-update", () => {

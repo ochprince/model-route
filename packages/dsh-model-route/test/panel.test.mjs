@@ -6,6 +6,7 @@
  * stubs, then exercises the exported registration contract and the pure save
  * plan builder.
  */
+import { probeTier } from "../lib/probe.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -33,6 +34,7 @@ const reactStub = {
 	Fragment: Symbol("fragment"),
 	useState: (value) => [typeof value === "function" ? value() : value, () => {}],
 	useEffect: () => {},
+	useLayoutEffect: () => {},
 	useCallback: (fn) => fn,
 	useMemo: (fn) => fn(),
 	useRef: (value) => ({ current: value }),
@@ -158,7 +160,8 @@ const ctx = {
 	},
 };
 exports.apply(ctx);
-assert.equal(registrations.length, 5);
+assert.equal(registrations.length, 4);
+assert.ok(!registrations.some((r) => r.slotName === "plugins.bundle.config"));
 assert.equal(registrations[0].slotName, "settings.models.provider-card");
 assert.equal(registrations[0].descriptor.name, "settings.models.provider-card");
 assert.equal(registrations[0].descriptor.key, "llm-model-route");
@@ -235,7 +238,7 @@ ok("panel only renders on the model-route card");
 			},
 			credentials: { describe: async () => ({ ok: true, value: {} }) },
 		};
-		const tree = card({
+		const tree = exports.GatewayEditor({
 			provider: { provider: "model-route", settingsNs: "llm-model-route" },
 			remote,
 			forms: { get: () => form },
@@ -244,9 +247,13 @@ ok("panel only renders on the model-route card");
 		return textsOf(tree);
 	};
 
+	assert.deepEqual(textsOf(card({ provider: { provider: "model-route" } })), [], "closed by default");
 	const plain = renderPanel("");
 	const joined = plain.join("\n");
 	assert.match(joined, /判定模型/);
+	assert.ok(plain.indexOf("档位单价") > plain.indexOf("档位"));
+	assert.ok(plain.includes("自动") && plain.includes("手动"));
+	assert.ok(!plain.includes("保存") && !plain.includes("放弃修改"));
 	assert.ok(plain.includes("代理（可选）"), "the proxy section renders");
 	assert.equal(joined.includes("协议"), false, "no protocol selector remains");
 	assert.equal(joined.includes("辅助调用"), false, "auxiliary tiers stay on their defaults");
@@ -568,6 +575,73 @@ console.log(`client-panel: ${checks} checks passed`);
 	const empty = catalogOf(undefined);
 	assert.deepEqual(empty, { groups: [], failures: [] });
 	ok("catalogOf unwraps the remote envelope and refuses errors");
+}
+
+{
+	const prices = Object.fromEntries(["opus", "sonnet", "haiku"].map((tier) => [tier, { input: 3, output: 7, cacheRead: 0 }]));
+	const draft = { autoPrices: false, "tiers.opus.provider": "aiapi", "tiers.opus.model": "new", "prices.opus.input": "1.25" };
+	const plan = buildPlan(draft, {}, prices);
+	assert.deepEqual(plan.invalid, []);
+	const writes = Object.fromEntries(plan.ops.map((op) => [op.path.join("."), op.value]));
+	assert.equal(writes["tiers.opus.model"], "new");
+	assert.equal(writes.autoPrices, false);
+	assert.equal(writes["prices.opus.input"], 1.25);
+	assert.equal(writes["prices.haiku.cacheRead"], 0);
+	assert.equal(writes["prices.sonnet.output"], 7);
+	for (const raw of ["", "-1", "Infinity", "bad"]) {
+		assert.equal(buildPlan({ ...draft, "prices.opus.input": raw }, {}, prices).invalid.length, 1);
+	}
+	const automatic = buildPlan({ autoPrices: true, "prices.opus.input": "" }, { autoPrices: false, prices });
+	assert.deepEqual(automatic.ops, [{ op: "set", path: ["autoPrices"], value: true }]);
+	assert.deepEqual(automatic.invalid, []);
+	ok("one plan saves tiers and numeric prices, rejects invalid manual edits and preserves overrides in auto mode");
+}
+
+{
+	const original = globalThis.fetch;
+	const calls = [];
+	const current = { tiers: { opus: { provider: "up", model: "old" }, sonnet: { provider: "up", model: "mid" }, haiku: { provider: "up", model: "small" } } };
+	const draft = { "@key": "judge-only", "tiers.opus.model": "new" };
+	const results = {};
+	try {
+		globalThis.fetch = async (path, options) => {
+			const body = JSON.parse(options.body);
+			calls.push({ path, body });
+			if (body.tier === "sonnet") throw new Error("unreachable");
+			return { json: async () => ({ ok: true, ms: 100, tier: "opus", confidence: 0.95 }) };
+		};
+		await exports.testModels(current, draft, new AbortController().signal, (id, result) => { results[id] = result; });
+		assert.equal(calls.length, 4);
+		assert.equal(calls[0].body.key, "judge-only");
+		assert.equal(calls[1].body.model, "new");
+		assert.ok(calls.slice(1).every(({ body, path }) => !("key" in body) && path === "/model-route/tier-test"));
+		assert.ok(results.judge.ok && results.opus.ok && results.haiku.ok && !results.sonnet.ok);
+		await exports.testModels({}, {}, new AbortController().signal, (id, result) => { results[id] = result; });
+		assert.equal(calls.length, 5);
+		assert.match(results.haiku.text, /未配置/);
+	} finally {
+		globalThis.fetch = original;
+	}
+	ok("probes use unsaved selections, isolate failures, skip missing tiers and keep the key on the judge request");
+}
+
+{
+	const target = { tier: "opus", provider: "up", model: "new", reasoningEffort: "low" };
+	const upstream = (...chunks) => ({
+		async *stream(request) {
+			assert.equal(request.provider, "up");
+			assert.equal(request.model, "new");
+			assert.equal(request.reasoningEffort, "low");
+			yield* chunks;
+		},
+	});
+	const delta = { type: "text-delta", text: "OK" };
+	await probeTier(upstream(delta, { type: "finish", reason: { kind: "stop" } }), "model-route", target);
+	await assert.rejects(probeTier(upstream(), "up", target), /上游/);
+	await assert.rejects(probeTier(upstream(delta), "model-route", target), /中断/);
+	await assert.rejects(probeTier(upstream({ type: "finish", reason: { kind: "aborted" } }), "model-route", target), /中止/);
+	await assert.rejects(probeTier(upstream(delta, { type: "finish", reason: { kind: "error", failure: { message: "denied" } } }), "model-route", target), /denied/);
+	ok("a tier succeeds only with a complete primary response");
 }
 
 console.log(`client-panel: ${checks} checks passed`);

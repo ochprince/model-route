@@ -1,6 +1,6 @@
 /**
  * Static bundle checks: one package carries the host kernel, the models card,
- * the Plugins-page price settings and the right-sidebar cost monitor.
+ * its price editor and the right-sidebar cost monitor.
  * Run: node test/package.test.mjs
  */
 import assert from "node:assert/strict";
@@ -86,10 +86,12 @@ for (const readme of ["README.md", "README.zh.md"]) {
 assert.match(client, /window\.__ModuleLoader__\.load/);
 assert.match(client, /id: "@ochprince\/dsh-model-route"/);
 assert.match(client, /settings\.models\.provider-card/);
-assert.match(client, /plugins\.bundle\.config/);
+assert.doesNotMatch(client, /plugins\.bundle\.config/);
 assert.match(client, /sidebar\.right\.pane\.tab/);
 assert.match(client, /conversation\.session\.header\.utilities/);
-assert.match(client, /ENTRY_ID = "llm-model-route"/);
+assert.match(client, /const NS = "llm-model-route"/);
+assert.ok(pkg.files.includes("lib/probe.js"));
+assert.match(gateway, /model-route\/tier-test/);
 assert.doesNotMatch(client, /dsh-client-ui-primitives/);
 assert.doesNotMatch(client, /open-config/);
 assert.doesNotMatch(client, /openConfig/);

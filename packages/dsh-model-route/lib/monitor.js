@@ -713,6 +713,14 @@ function apply(ctx, config) {
 				}
 				try {
 					const url = new URL(req.url ?? SNAPSHOT_PATH, "http://localhost");
+					// Manual mode can be opened before the new models have been saved.
+					// Quote just the draft IDs without loading any session history.
+					if (url.searchParams.has("quote")) {
+						const tiers = Object.fromEntries(TIERS.map((tier) => [tier, { model: url.searchParams.get(tier) ?? "" }]));
+						const { prices } = effectiveTierPrices(tiers, {}, true, BUNDLED_PRICES.table, BUNDLED_PRICES.fallback);
+						respondJson(res, 200, { ok: true, prices });
+						return;
+					}
 					const range = normalizeRange(url.searchParams.get("range") ?? "all");
 					const decisions = await decisionReader.get();
 					respondJson(res, 200, buildSnapshot({

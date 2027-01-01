@@ -61,6 +61,7 @@
   "files": [
     "lib/index.js",
     "lib/gateway.js",
+    "lib/probe.js",
     "lib/monitor.js",
     "lib/client.js",
     "lib/plan.js",

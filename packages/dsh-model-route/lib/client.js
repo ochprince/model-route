@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
 		 * 挂载点：Models 设置页 provider 卡片扩展区（keyed slot
 		 * `settings.models.provider-card`，key = 网关条目的 settingsNs）。
 		 * 读写通道：共享 settings 文档（configForms 服务）——只编辑网关 Config 的
-		 * volatile 字段（tiers / enableRouter / router / auxiliary），保存即写入 profile
+		 * volatile 字段（tiers / enableRouter / router / prices / autoPrices），保存即写入 profile
 		 * 的 cordis.patch 并热更新生效；判定模型 API Key 通过凭据服务存储，值不过回传。
 		 * 判定端点按家族固定（JEV 走 System One，StartLux 走 decisions），面板不暴露线协议；
 		 * 代理不常用，收在卡片底部并可折叠。
@@ -74,20 +74,17 @@ window.__ModuleLoader__.load({
 			...hint,
 			color: "var(--dsw-alias-state-warn-label)",
 		};
-		const tierGrid = {
-			display: "grid",
-			gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
-			gap: 8,
-		};
-		const tierCard = {
-			border: "0.5px solid var(--dsw-alias-border-l3)",
-			borderRadius: 10,
-			padding: "10px 12px",
-			display: "flex",
-			flexDirection: "column",
-			gap: 8,
-			minWidth: 0,
-		};
+		const tierGrid = { display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 6 };
+		const editorCSS = `
+.mr-editor{container-type:inline-size}
+.mr-judge{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.mr-tier-row{display:grid;grid-template-columns:130px minmax(0,1fr);align-items:center;gap:12px;padding:9px 12px;border:1px solid var(--dsw-alias-border-l3);border-radius:10px}
+.mr-fields{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.mr-mode{display:flex;margin-left:auto;padding:3px;background:color-mix(in srgb,currentColor 6%,transparent);border-radius:9px}
+.mr-mode button{background:none;color:var(--dsw-alias-label-secondary);border:none;border-radius:6px;font:inherit;font-size:12px;padding:4px 12px;cursor:pointer}
+.mr-mode button[aria-pressed=true]{background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);box-shadow:0 1px 3px #0001}
+@container (max-width:465px){.mr-judge{grid-template-columns:minmax(0,1fr)}.mr-tier-row{grid-template-columns:minmax(0,1fr);gap:6px}.mr-tier-row>div:first-child{display:flex;gap:8px;align-items:center}}
+`;
 		const field = {
 			display: "flex",
 			flexDirection: "column",
@@ -421,6 +418,7 @@ window.__ModuleLoader__.load({
 		function ModelPicker(props) {
 			const { disabled, providerValue, modelValue, groups, onProvider, onModel } = props;
 			const providerOptions = providerChoices(groups, providerValue);
+			if (providerOptions[0]?.value !== "") providerOptions.unshift({ value: "", label: "选择提供商" });
 			const group = groups.find((candidate) => candidate.id === providerValue);
 			const modelOptions = (group?.models ?? []).map((model) => ({
 				value: model.id,
@@ -429,7 +427,9 @@ window.__ModuleLoader__.load({
 			if (modelValue !== "" && !modelOptions.some((option) => option.value === modelValue)) {
 				modelOptions.push({ value: modelValue, label: `${modelValue}（配置文件指定）` });
 			}
-			if (providerValue !== "" && modelOptions.length === 0) {
+			if (modelOptions.length > 0 || !providerValue) {
+				modelOptions.unshift({ value: "", label: "选择模型" });
+			} else {
 				modelOptions.push({ value: "", label: "（该提供商暂无目录模型）" });
 			}
 			return react_jsx_runtime.jsxs(react.Fragment, {
@@ -453,28 +453,103 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region lib/client/sections.js
-		/** One tier slot: provider + model, nothing else. */
-		function TierCard(props) {
-			const { tier, draft, current, groups, disabled, setDraft } = props;
-			const base = ["tiers", tier];
-			const providerValue = draft[`${base.join(".")}.provider`] ?? textAt(current, [...base, "provider"]);
-			const modelValue = draft[`${base.join(".")}.model`] ?? textAt(current, [...base, "model"]);
-			return react_jsx_runtime.jsxs("div", {
-				style: tierCard,
-				children: [
-					react_jsx_runtime.jsx("span", { style: sectionTitle, children: TIER_LABELS[tier] ?? tier }),
-					react_jsx_runtime.jsx("span", { style: hint, children: TIER_HINTS[tier] ?? "" }),
-					react_jsx_runtime.jsx(ModelPicker, {
-						disabled,
-						groups,
-						providerValue,
-						modelValue,
-						onProvider: (next) => setDraft(`${base.join(".")}.provider`, next),
-						onModel: (next) => setDraft(`${base.join(".")}.model`, next),
-					}),
-				],
-			});
+		const PRICE_FIELDS = { input: "输入", output: "输出", cacheRead: "缓存读" };
+		const h = react.createElement;
+
+		function tierTarget(current, draft, tier) {
+			const read = (key) => String(draft[`tiers.${tier}.${key}`] ?? current?.tiers?.[tier]?.[key] ?? "").trim();
+			return { tier, provider: read("provider"), model: read("model"), reasoningEffort: read("reasoningEffort") };
 		}
+
+		function TierRow({ tier, detail, children }) {
+			return h("div", { className: "mr-tier-row" },
+				h("div", { style: { minWidth: 0 } },
+					h("div", { style: sectionTitle }, TIER_LABELS[tier]),
+					detail && h("div", { style: { ...hint, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }, title: detail }, detail)),
+				h("div", { className: "mr-fields" }, children));
+		}
+
+		function TierCard({ tier, draft, current, groups, disabled, setDraft }) {
+			const { provider, model } = tierTarget(current, draft, tier);
+			return h(TierRow, { tier, detail: TIER_HINTS[tier] },
+				h(ModelPicker, {
+					disabled, groups, providerValue: provider, modelValue: model,
+					onProvider: (next) => {
+						setDraft(`tiers.${tier}.provider`, next);
+						setDraft(`tiers.${tier}.model`, "");
+					},
+					onModel: (next) => setDraft(`tiers.${tier}.model`, next),
+				}));
+		}
+
+		// Only seed a first manual draft. A saved zero is also a valid override.
+		function usePriceSeed(current, draft, automatic) {
+			const [quote, setQuote] = react.useState(null);
+			const needsQuote = !automatic && !TIERS.some((tier) => current?.prices?.[tier] != null);
+			const query = needsQuote ? new URLSearchParams(TIERS.map((tier) => [tier, tierTarget(current, draft, tier).model])).toString() : "";
+			react.useEffect(() => {
+				if (!query) return;
+				const controller = new AbortController();
+				fetch(`/model-route-monitor/snapshot?quote=1&${query}`, {
+					signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]), cache: "no-store",
+				}).then((response) => response.json()).then((payload) => {
+					if (!payload.ok || !payload.prices) throw new Error();
+					if (!controller.signal.aborted) setQuote({ query, prices: payload.prices });
+				}).catch(() => {
+					if (!controller.signal.aborted) setQuote({ query, failed: true });
+				});
+				return () => controller.abort();
+			}, [query]);
+			if (!query) return { prices: current?.prices };
+			return quote?.query === query ? quote : { pending: true };
+		}
+
+		function Prices({ draft, current, automatic, seed, disabled, setDraft }) {
+			return h(react.Fragment, null,
+				h("div", { style: rowInline },
+					h("h3", { style: sectionTitle }, "档位单价"),
+					h("span", { style: hint }, "USD / 百万 token"),
+					h("div", { className: "mr-mode", role: "group", "aria-label": "价格模式" },
+						[true, false].map((auto) => h("button", {
+							key: String(auto), type: "button", disabled,
+							"aria-pressed": automatic === auto, onClick: () => setDraft("autoPrices", auto),
+						}, auto ? "自动" : "手动")))),
+				!automatic && seed.failed && h("p", { role: "status", style: hintWarn }, "未能加载参考单价，请手动填写。"),
+				!automatic && h("div", { style: tierGrid }, TIERS.map((tier) =>
+					h(TierRow, { tier, key: tier, detail: tierTarget(current, draft, tier).model },
+						Object.entries(PRICE_FIELDS).map(([key, name]) => {
+							const path = `prices.${tier}.${key}`;
+							return h("label", { style: field, key },
+								h("span", { style: label }, name),
+								h("input", {
+									style: input, type: "number", min: 0, step: "any", inputMode: "decimal",
+									"aria-label": `${TIER_LABELS[tier]} ${name}`,
+									value: draft[path] ?? seed.prices?.[tier]?.[key] ?? (seed.pending || seed.failed ? "" : 0),
+									disabled: disabled || seed.pending, placeholder: seed.pending ? "…" : "",
+									onChange: (event) => setDraft(path, event.target.value),
+								}));
+						})))));
+		}
+
+		function planPrices(current, draft, seed, ops, invalid) {
+			if ("autoPrices" in draft) ops.push({ op: "set", path: ["autoPrices"], value: draft.autoPrices });
+			if ((draft.autoPrices ?? current?.autoPrices) !== false) return;
+			for (const tier of TIERS) {
+				for (const [field, name] of Object.entries(PRICE_FIELDS)) {
+					const path = ["prices", tier, field];
+					const key = path.join(".");
+					if (!(key in draft) && !("autoPrices" in draft)) continue;
+					const raw = draft[key] ?? seed?.[tier]?.[field] ?? current?.prices?.[tier]?.[field] ?? (seed ? 0 : "");
+					const value = Number(raw);
+					if (!String(raw).trim() || !Number.isFinite(value) || value < 0) {
+						invalid.push(`${TIER_LABELS[tier]}的${name}单价需为非负数字`);
+					} else {
+						ops.push({ op: "set", path, value });
+					}
+				}
+			}
+		}
+
 		const TEST_ROUTER_FIELDS = [
 			"baseURL", "model", "proxy", "provider", "prompt",
 			"temperature", "timeoutMs", "maxRequestChars", "thinkMode", "thinkBudget",
@@ -520,7 +595,7 @@ window.__ModuleLoader__.load({
 				return typeof raw === "string" ? raw : "";
 			};
 			return react_jsx_runtime.jsxs("div", {
-				style: { display: "flex", flexDirection: "column", gap: 10 },
+				className: "mr-judge",
 				children: [
 					react_jsx_runtime.jsx(SelectField, {
 						label: "判定家族",
@@ -550,7 +625,7 @@ window.__ModuleLoader__.load({
 					}),
 					react_jsx_runtime.jsx(SecretField, {
 						label: "判定模型 API Key",
-						hint: "存进 Harness 凭据服务，不回显；每个判定家族各存一份。",
+						hint: "按判定家族独立保存，密钥不回显。",
 						value: draft["@key"] ?? "",
 						configured: keyState?.configured === true,
 						disabled,
@@ -621,10 +696,11 @@ window.__ModuleLoader__.load({
 		 * Turn the panel draft into settings document operations.
 		 * @returns {ops, secrets, invalid} — invalid lists blocked field labels.
 		 */
-		function buildPlan(draft, current) {
+		function buildPlan(draft, current, seed) {
 			const ops = [];
 			const secrets = [];
 			const invalid = [];
+			planPrices(current, draft, seed, ops, invalid);
 			for (const tier of TIERS) {
 				const base = ["tiers", tier];
 				const key = base.join(".");
@@ -716,17 +792,107 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region lib/client/card.js
-		/**
-		 * The panel rendered on the gateway's provider card. Slot props carry the
-		 * row entry; injected props carry the services (forms, remote).
-		 */
+		// Harness 0.4 renders this slot even when closed. It exposes neither
+		// editing nor onSubmit, and its unknown-adapter footer disables Apply.
+		// Limit the bridge to the placeholder for our namespace in this row.
 		function TierGatewayCard(props) {
 			const entry = props.provider;
-			if (entry?.provider !== ROUTE) return null;
-			if (entry.settingsNs !== undefined && entry.settingsNs !== NS) return null;
+			if (entry?.provider !== ROUTE || (entry.settingsNs !== undefined && entry.settingsNs !== NS)) return null;
+			const marker = react.useRef(null);
+			const [editor, setEditor] = react.useState(null);
+			react.useLayoutEffect(() => {
+				const row = marker.current.closest("li");
+				if (!row) return;
+				const sync = () => {
+					const placeholder = Array.from(row.querySelectorAll(":scope > div > p"))
+						.find((p) => p.textContent.trim().endsWith(`(${NS})`));
+					const buttons = placeholder?.nextElementSibling?.querySelectorAll("button");
+					setEditor((previous) => {
+						if (buttons?.length !== 2) return null;
+						const [cancel, apply] = buttons;
+						if (previous?.apply === apply) return previous;
+						return apply.disabled ? { placeholder, cancel, apply } : null;
+					});
+				};
+				const observer = new MutationObserver(sync);
+				observer.observe(row, { childList: true });
+				sync();
+				return () => observer.disconnect();
+			}, []);
+			return h(react.Fragment, null, h("span", { hidden: true, ref: marker }),
+				editor && h(GatewayEditor, { ...props, editor }));
+		}
+
+		function useHostActions(editor, busy, disabled, onSave) {
+			react.useLayoutEffect(() => {
+				const { apply, cancel, placeholder } = editor;
+				const container = placeholder.parentElement;
+				const display = container.style.display;
+				const submit = (event) => {
+					event.preventDefault();
+					event.stopPropagation();
+					if (!disabled) void onSave();
+				};
+				placeholder.hidden = true;
+				container.style.display = "contents";
+				cancel.disabled = busy;
+				apply.disabled = disabled;
+				apply.addEventListener("click", submit);
+				return () => {
+					apply.removeEventListener("click", submit);
+					apply.disabled = true;
+					cancel.disabled = false;
+					placeholder.hidden = false;
+					container.style.display = display;
+				};
+			}, [editor, busy, disabled, onSave]);
+		}
+
+		async function testModels(current, draft, signal, update) {
+			const check = async (id, path, body) => {
+				try {
+					const response = await fetch(path, {
+						method: "POST", headers: { "content-type": "application/json" },
+						body: JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(35000)]),
+					});
+					const result = await response.json();
+					if (!result?.ok) throw new Error(result?.error ?? "请求失败");
+					const score = typeof result.confidence === "number" ? ` · 置信度 ${result.confidence.toFixed(2)}` : "";
+					const text = id === "judge" ? `判定为 ${result.tier}${score}` : "正常";
+					update(id, { ok: true, text: `${text} · ${(result.ms / 1000).toFixed(1)}s` });
+				} catch (error) {
+					if (!signal.aborted) update(id, { ok: false, text: error.message || "请求失败" });
+				}
+			};
+			await Promise.all([
+				check("judge", JUDGE_TEST_PATH, { ...routerForTest(current, draft), key: draft["@key"] ?? "" }),
+				...TIERS.map((tier) => {
+					const body = tierTarget(current, draft, tier);
+					if (!body.provider || !body.model || body.provider === ROUTE) {
+						update(tier, { ok: false, text: "未配置有效的上游模型" });
+						return;
+					}
+					return check(tier, "/model-route/tier-test", body);
+				}),
+			]);
+		}
+
+		function TestResults({ results }) {
+			return h("div", { role: "status", style: { display: "grid", gap: 5 } },
+				["judge", ...TIERS].map((id) => {
+					const result = results[id];
+					return h("div", { key: id, style: { ...rowInline, overflowWrap: "anywhere" } },
+						h("span", { style: { ...label, width: 76 } }, TIER_LABELS[id] ?? "判定模型"),
+						h("span", { style: !result ? hint : result.ok ? noticeOk : noticeBad },
+							result ? (result.ok ? "" : "失败 · ") + result.text : "测试中…"));
+				}));
+		}
+
+		function GatewayEditor(props) {
+			const { editor } = props;
 			const remote = props.remote;
 			const forms = props.forms;
-			const form = forms?.get?.(entry.settingsNs ?? NS) ?? null;
+			const form = forms?.get?.(NS) ?? null;
 			const snapshot = useFormSnapshot(form);
 			const catalog = useCatalog(remote, props.watch);
 			const value = snapshot?.value ?? null;
@@ -735,52 +901,40 @@ window.__ModuleLoader__.load({
 			// key presence check and the proxy section, not just the fields.
 			const cardKind = judgeKindOfDraft(value, draft);
 			const keyRef = JUDGE_KEY_ENVS[cardKind];
-			const [refreshKey, setRefreshKey] = react.useState(0);
-			const keyState = useCredential(remote, keyRef, refreshKey);
+			const keyState = useCredential(remote, keyRef);
 			const [busy, setBusy] = react.useState(false);
 			const [testing, setTesting] = react.useState(false);
 			const [notice, setNotice] = react.useState(null);
-			const writable = snapshot?.writable === true;
-			const disabled = !writable || busy;
+			const [results, setResults] = react.useState(null);
+			const request = react.useRef(null);
+			react.useEffect(() => () => request.current?.abort(), []);
+			const writable = snapshot?.writable === true && snapshot.status === "ready";
+			const disabled = !writable || busy || testing;
+			const automatic = (draft.autoPrices ?? value?.autoPrices) !== false;
+			const seed = usePriceSeed(value, draft, automatic);
 			const setDraft = react.useCallback((key, next) => {
 				setNotice(null);
+				if (key !== "autoPrices" && !key.startsWith("prices.")) setResults(null);
 				setDraftState((previous) => ({ ...previous, [key]: next }));
 			}, []);
-			const dirty = Object.keys(draft).length > 0;
-			const onDiscard = () => {
-				setDraftState({});
-				setNotice(null);
-			};
 			const onTest = async () => {
 				if (testing) return;
 				setTesting(true);
+				setResults({});
 				setNotice(null);
+				const controller = new AbortController();
+				request.current = controller;
 				try {
-					const response = await fetch(JUDGE_TEST_PATH, {
-						method: "POST",
-						headers: { "content-type": "application/json" },
-						body: JSON.stringify({
-							...routerForTest(value, draft),
-							key: draft["@key"] ?? "",
-						}),
+					await testModels(value, draft, controller.signal, (id, result) => {
+						setResults((previous) => ({ ...previous, [id]: result }));
 					});
-					const payload = await response.json();
-					if (payload?.ok === true) {
-						const score = typeof payload.confidence === "number" ? `（置信度 ${payload.confidence.toFixed(2)}）` : "";
-						setNotice({ ok: true, text: `判定：${payload.tier}${score} · ${(payload.ms / 1000).toFixed(1)}s` });
-					} else {
-						setNotice({ ok: false, text: `测试失败：${payload?.error ?? "未知错误"}` });
-					}
-				} catch (error) {
-					setNotice({ ok: false, text: `测试失败：${error instanceof Error ? error.message : String(error)}` });
 				} finally {
 					setTesting(false);
 				}
 			};
-
 			const onSave = async () => {
 				if (!form || busy) return;
-				const plan = buildPlan(draft, value);
+				const plan = buildPlan(draft, value, seed.prices);
 				if (plan.invalid.length > 0) {
 					setNotice({ ok: false, text: plan.invalid.join("；") });
 					return;
@@ -821,19 +975,21 @@ window.__ModuleLoader__.load({
 					setBusy(false);
 				}
 				if (ok) {
-					setDraftState({});
-					setRefreshKey((count) => count + 1);
-					setNotice({ ok: true, text: "已保存" });
+					// The host owns the open row. Dismiss it only after all writes land.
+					editor.cancel.disabled = false;
+					editor.cancel.click();
 				} else {
 					setNotice({ ok: false, text: failures.join("；") });
 				}
 			};
+			useHostActions(editor, busy, disabled || seed.pending || !Object.keys(draft).length, onSave);
 			if (snapshot !== null && snapshot.status !== "ready" && snapshot.status !== "loading") {
 				return react_jsx_runtime.jsx("div", { style: card, children: react_jsx_runtime.jsx("p", { style: hintWarn, role: "status", children: "设置文档不可用。" }) });
 			}
 			return react_jsx_runtime.jsxs("div", {
-				style: card,
+				style: card, className: "mr-editor",
 				children: [
+					h("style", null, editorCSS),
 					react_jsx_runtime.jsx("h3", { style: sectionTitle, children: "判定模型" }),
 					react_jsx_runtime.jsx(JudgeSection, {
 						draft,
@@ -857,44 +1013,19 @@ window.__ModuleLoader__.load({
 							setDraft,
 						}, tier)),
 					}),
-					react_jsx_runtime.jsx("p", {
-						style: hint,
-						children: "档位单价在「插件 → ModelRoute」里修改；其余选项用默认值即可。",
-					}),
+					h(Prices, { draft, current: value, automatic, seed, disabled, setDraft }),
 					react_jsx_runtime.jsx(ProxySection, {
 						value: draft[`router.${cardKind}.proxy`] ?? textAt(value, ["router", cardKind, "proxy"]),
 						disabled,
 						onChange: (next) => setDraft(`router.${cardKind}.proxy`, next),
 					}),
-					react_jsx_runtime.jsxs("div", {
-						style: footer,
-						children: [
-							react_jsx_runtime.jsx(Button, {
-								variant: "primary",
-								size: "sm",
-								disabled: disabled || !dirty,
-								onClick: onSave,
-								children: busy ? "保存中…" : "保存",
-							}),
-							react_jsx_runtime.jsx(Button, {
-								variant: "outline",
-								size: "sm",
-								disabled: testing,
-								onClick: onTest,
-								children: testing ? "测试中…" : "测试",
-							}),
-							dirty && !busy ? react_jsx_runtime.jsx(Button, {
-								variant: "outline",
-								size: "sm",
-								disabled: busy || testing,
-								onClick: onDiscard,
-								children: "放弃修改",
-							}) : null,
-							dirty ? react_jsx_runtime.jsx("span", { style: hintWarn, children: "有未保存的修改" }) : null,
-							notice !== null ? react_jsx_runtime.jsx("span", { style: notice.ok === true ? noticeOk : noticeBad, role: "status", children: notice.text }) : null,
-							!writable ? react_jsx_runtime.jsx("span", { style: hintWarn, children: "只读。" }) : null,
-						],
-					}),
+					h("div", { style: footer },
+						h(Button, { variant: "outline", size: "sm", disabled: testing || busy || !value, onClick: onTest }, testing ? "测试中…" : "测试"),
+						h("span", { style: hint }, "向判定模型和各档主模型发送真实请求，可能产生费用。")),
+					results && h(TestResults, { results }),
+					notice && h("p", { style: noticeBad, role: "alert" }, notice.text),
+					busy && h("span", { style: hint, role: "status" }, "保存中…"),
+					!writable && h("span", { style: hintWarn }, "只读。"),
 				],
 			});
 		}
@@ -943,6 +1074,8 @@ window.__ModuleLoader__.load({
 		exports.inject = inject;
 		exports.apply = apply;
 		exports.TierGatewayCard = TierGatewayCard;
+		exports.GatewayEditor = GatewayEditor;
+		exports.testModels = testModels;
 		exports.buildPlan = buildPlan;
 		exports.getPath = getPath;
 		exports.catalogOf = catalogOf;
@@ -964,10 +1097,8 @@ window.__ModuleLoader__.load({
 		const NS = "tierGatewayMonitor";
 		const KIND = "model-route-monitor";
 		const ID = "@ochprince/dsh-model-route";
-		const ENTRY_ID = "llm-model-route";
 		const SNAPSHOT_URL = "/model-route-monitor/snapshot";
 		const TIERS = ["opus", "sonnet", "haiku"];
-		const FIELDS = ["input", "output", "cacheRead"];
 		const RANGES = ["1h", "1d", "7d", "all"];
 		//#endregion
 
@@ -995,18 +1126,8 @@ window.__ModuleLoader__.load({
 			"cacheRead": "缓存读",
 			"cost": "成本",
 			"price": "单价",
-			"priceTitle": "档位单价",
-			"priceMode": "价格模式",
-			"priceAutoNote": "单价自动取自网关与内置价格表。切到手动可覆盖。",
-			"priceManualNote": "手动单价会保存下来；切回自动后仍保留，随时可以切回来。",
-			"priceLocation": "单价在「插件 → ModelRoute」的设置页中修改。",
-			"settingsTitle": "费用与单价",
-			"settingsNote": "三档单价用于成本监控；模型映射在「设置 → 模型 → ModelRoute」中配置。",
 			"more": "展开全部",
 			"less": "收起",
-			"autoPricesLabel": "自动",
-			"manualPricesLabel": "手动",
-			"autoToggleFailed": "切换价格模式失败",
 			"judgeModel": "判定模型",
 			"judgeReason": "判定理由",
 			"judgeSource": "判定来源",
@@ -1057,22 +1178,14 @@ window.__ModuleLoader__.load({
 			"copyCurlFailed": "复制失败，请手动选择",
 			"copyCurlUnavailable": "没有记录到这次判定的请求（旧记录或未经过 HTTP 判定）",
 			"dismiss": "关闭提示",
-			"save": "保存单价",
-			"saving": "保存中…",
-			"saved": "单价已保存",
-			"saveFailed": "保存未被接受，请重试",
-			"discard": "取消",
-			"invalid": "请填写非负数字",
-			"noForm": "设置服务不可用，单价暂不可编辑。",
-			"readonly": "当前配置只读。",
 			"loading": "读取中…",
-			"empty": "网关还没有调用记录。使用 auto 档发起对话后，这里会实时出现数据。",
+			"empty": "暂无调用记录",
 			"error": "读取失败",
 			"retry": "重试",
 			"gatewayMissing": "没有读到 model-route 配置，档位归因可能不完整。",
 			"unknown": "未识别",
 			"unknownTier": "未识别档位",
-			"noPrice": "设置单价后计算",
+			"noPrice": "暂无单价",
 			"comparable": "经济性覆盖 {priced}/{total} 次请求",
 			"share": "请求占比",
 			"costShare": "成本占比",
@@ -1124,18 +1237,8 @@ window.__ModuleLoader__.load({
 			"cacheRead": "Cache read",
 			"cost": "Cost",
 			"price": "Price",
-			"priceTitle": "Tier unit prices",
-			"priceMode": "Price mode",
-			"priceAutoNote": "Prices follow the gateway and the bundled catalog. Switch to Manual to override.",
-			"priceManualNote": "Manual prices are kept when you switch back to Auto, so you can return to them anytime.",
-			"priceLocation": "Edit prices on the ModelRoute bundle page under Plugins.",
-			"settingsTitle": "Cost and unit prices",
-			"settingsNote": "Tier prices drive cost monitoring; model mappings live in Settings → Models → ModelRoute.",
 			"more": "Show all",
 			"less": "Show less",
-			"autoPricesLabel": "Auto",
-			"manualPricesLabel": "Manual",
-			"autoToggleFailed": "Could not switch the price mode",
 			"judgeModel": "Judge model",
 			"judgeReason": "Judge reason",
 			"judgeSource": "Decision source",
@@ -1186,22 +1289,14 @@ window.__ModuleLoader__.load({
 			"copyCurlFailed": "Copy failed; select it manually",
 			"copyCurlUnavailable": "No request was recorded for this judgment (older record, or no HTTP judge)",
 			"dismiss": "Dismiss",
-			"save": "Save prices",
-			"saving": "Saving…",
-			"saved": "Prices saved",
-			"saveFailed": "The save was not accepted; try again",
-			"discard": "Cancel",
-			"invalid": "Enter non-negative numbers",
-			"noForm": "The settings service is unavailable, so prices cannot be edited here.",
-			"readonly": "This configuration is read-only.",
 			"loading": "Loading…",
-			"empty": "No gateway calls yet. Start a conversation on the auto model and data will appear here live.",
+			"empty": "No gateway calls yet.",
 			"error": "Could not read the monitor",
 			"retry": "Retry",
 			"gatewayMissing": "No model-route configuration was found; tier attribution may be incomplete.",
 			"unknown": "Unrecognized",
 			"unknownTier": "Unrecognized tier",
-			"noPrice": "Set prices to calculate",
+			"noPrice": "Unpriced",
 			"comparable": "Economics cover {priced}/{total} requests",
 			"share": "Request share",
 			"costShare": "Cost share",
@@ -1245,7 +1340,7 @@ window.__ModuleLoader__.load({
 .tgm-refresh{width:32px;height:32px;border:0;border-radius:9px;background:transparent;color:var(--dsw-alias-label-secondary);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 .tgm-refresh:hover:not(:disabled){color:var(--dsw-alias-label-primary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent)}
 .tgm-refresh:disabled{opacity:.45;cursor:default}
-.tgm-refresh:focus-visible,.tgm-chipbtn:focus-visible,.tgm-open:focus-visible,.tgm-button:focus-visible,.tgm-price-input:focus-visible,.tgm-section-action:focus-visible,.tgm-copy:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.tgm-refresh:focus-visible,.tgm-chipbtn:focus-visible,.tgm-open:focus-visible,.tgm-section-action:focus-visible,.tgm-copy:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .tgm-controls{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
 .tgm-ranges{display:flex;align-items:center;gap:2px;padding:3px;border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);min-width:0;overflow:hidden}
 .tgm-chipbtn{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:22px;padding:3px 10px;border-radius:8px;cursor:pointer;white-space:nowrap}
@@ -1357,46 +1452,12 @@ window.__ModuleLoader__.load({
 .tgm-chip[data-tier="unknown"]{--tgm-accent:var(--dsw-alias-state-idle-primary)}
 .tgm-dots{display:inline-flex;gap:4px;align-items:center;flex:none}
 .tgm-dots i{width:6px;height:6px;border-radius:50%;background:var(--tgm-accent,var(--dsw-alias-brand-primary));display:block}
-.tgm-mode{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);flex:none}
-.tgm-mode .tgm-chipbtn{line-height:19px;padding:2px 9px;font-size:11.5px}
-.tgm-mode .tgm-chipbtn:disabled{opacity:.5;cursor:default}
-.tgm-mode .tgm-chipbtn:disabled:hover{color:var(--dsw-alias-label-secondary)}
-.tgm-price-notice{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
-.tgm-price-notice[data-tone="ok"]{color:var(--dsw-alias-state-success-primary)}
-.tgm-price-notice[data-tone="bad"]{color:var(--dsw-alias-state-error-primary)}
 .tgm-copy{border:0;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:11.5px;line-height:16px;padding:0 2px;cursor:pointer;white-space:nowrap}
-.tgm-price-panel{display:flex;flex-direction:column;gap:14px;border:var(--tgm-hair);border-radius:12px;padding:15px 16px 16px;background:var(--dsw-alias-bg-layer-1)}
-.tgm-bundle-settings{display:flex;flex-direction:column;gap:12px;margin:4px 0 8px}
-.tgm-bundle-head{display:flex;flex-direction:column;gap:4px}
-.tgm-bundle-title{margin:0;font-size:14px;line-height:22px;font-weight:600;color:var(--dsw-alias-label-primary)}
-.tgm-bundle-note{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
-.tgm-price-modes{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
-.tgm-price-modes-label{font-family:var(--tgm-mono);font-size:10px;line-height:16px;text-transform:uppercase;letter-spacing:.08em;color:var(--dsw-alias-label-secondary);white-space:nowrap}
-.tgm-price-note{margin:0;font-size:11.5px;line-height:18px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
-.tgm-price-toggle{margin-left:auto;border:0.5px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;line-height:22px;padding:0 9px;border-radius:7px;cursor:pointer;white-space:nowrap;transition:color .15s ease,border-color .15s ease,background .15s ease}
-.tgm-price-toggle:hover{color:var(--dsw-alias-brand-primary);border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 45%,var(--dsw-alias-border-l2))}
-.tgm-price-toggle[data-open="true"]{color:var(--dsw-alias-brand-primary);border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 45%,var(--dsw-alias-border-l2));background:color-mix(in srgb,var(--dsw-alias-brand-primary) 8%,transparent)}
-.tgm-price-toggle:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
-.tgm-price-row{display:grid;grid-template-columns:64px repeat(3,minmax(0,1fr));gap:8px;align-items:end;min-width:0}
-.tgm-price-name{font-size:12.5px;line-height:19px;font-weight:650;padding-bottom:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tgm-price-field{display:flex;flex-direction:column;gap:4px;min-width:0}
-.tgm-price-field span{font-family:var(--tgm-mono);font-size:10px;line-height:15px;text-transform:uppercase;letter-spacing:.03em;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tgm-price-input{box-sizing:border-box;width:100%;height:34px;padding:0 8px;font:inherit;font-size:13.5px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base);border:0.5px solid var(--dsw-alias-border-l2);border-radius:8px;min-width:0}
-.tgm-price-input:disabled{opacity:.5}
-.tgm-price-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-.tgm-button{border:0.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:30px;padding:0 13px;border-radius:8px;cursor:pointer;white-space:nowrap}
-.tgm-button:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent)}
-.tgm-button[data-primary="true"]{background:var(--dsw-alias-brand-primary,#3b82f6);border-color:var(--dsw-alias-brand-primary,#3b82f6);color:#fff}
-.tgm-button[data-primary="true"]:hover:not(:disabled){background:var(--dsw-alias-brand-primary,#3b82f6);border-color:var(--dsw-alias-brand-primary,#3b82f6);color:#fff;filter:brightness(.9)}
-.tgm-button:disabled{opacity:.45;cursor:default}
-.tgm-notice{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary);min-width:0;overflow-wrap:anywhere}
-.tgm-notice[data-tone="ok"]{color:var(--dsw-alias-state-success-primary)}
-.tgm-notice[data-tone="bad"]{color:var(--dsw-alias-state-error-primary)}
 .tgm-empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:36px 18px;border:0.5px dashed var(--dsw-alias-border-l2);border-radius:14px;text-align:center;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px}
 .tgm-empty-mark{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,transparent)}
 .tgm-open{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 .tgm-open:hover{color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,transparent)}
-@media (max-width:380px){.tgm-top{padding-left:12px;padding-right:12px}.tgm-scroll{padding-left:12px;padding-right:12px;gap:22px}.tgm-tier{padding:13px 13px 12px;gap:7px 12px}.tgm-tier-cost{font-size:20px;line-height:27px;max-width:120px}.tgm-hero{padding:17px 15px 19px}.tgm-kpi{padding:12px 12px}.tgm-kpi-value{font-size:21px;line-height:28px}.tgm-price-panel{padding:13px 13px 14px}}
+@media (max-width:380px){.tgm-top{padding-left:12px;padding-right:12px}.tgm-scroll{padding-left:12px;padding-right:12px;gap:22px}.tgm-tier{padding:13px 13px 12px;gap:7px 12px}.tgm-tier-cost{font-size:20px;line-height:27px;max-width:120px}.tgm-hero{padding:17px 15px 19px}.tgm-kpi{padding:12px 12px}.tgm-kpi-value{font-size:21px;line-height:28px}}
 @media (max-width:340px){.tgm-kpis{grid-template-columns:1fr 1fr}}
 @media (prefers-reduced-motion:reduce){.tgm-meter span{transition:none}.tgm-live i{animation:none}}
 `;
@@ -1624,15 +1685,6 @@ window.__ModuleLoader__.load({
 			return state;
 		}
 
-		function useFormSnapshot(form) {
-			const [snapshot, setSnapshot] = React.useState(() => (form ? form.getSnapshot() : null));
-			React.useEffect(() => {
-				if (!form) return undefined;
-				setSnapshot(form.getSnapshot());
-				return form.subscribe(() => setSnapshot(form.getSnapshot()));
-			}, [form]);
-			return snapshot;
-		}
 		//#endregion
 
 		//#region icons
@@ -1887,232 +1939,9 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 
-		//#region price editor
-		function toDraft(prices) {
-			const source = prices ?? {};
-			const draft = {};
-			for (const tier of TIERS) {
-				draft[tier] = {};
-				for (const field of FIELDS) {
-					const value = source?.[tier]?.[field];
-					draft[tier][field] = Number.isFinite(Number(value)) ? String(Number(value)) : "0";
-				}
-			}
-			return draft;
-		}
-
-		function hasManualPrices(prices) {
-			return TIERS.some((tier) => FIELDS.some((field) => Number(prices?.[tier]?.[field]) > 0));
-		}
-
-		function PricePanel({ form, prices, manualPrices, autoPrices, onSetAuto, togglingAuto, autoNotice, onSaved, t }) {
-			const formSnapshot = useFormSnapshot(form);
-			const manual = formSnapshot?.value?.prices ?? manualPrices ?? {};
-			const automatic = (formSnapshot?.value?.autoPrices ?? autoPrices) !== false;
-			const current = automatic ? (prices ?? {}) : manual;
-			const writable = form !== null && formSnapshot?.writable === true;
-			const [draft, setDraft] = React.useState(null);
-			const [saving, setSaving] = React.useState(false);
-			const [notice, setNotice] = React.useState(null);
-			const base = toDraft(current);
-			const value = draft ?? base;
-			const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(base);
-			const busy = togglingAuto === true || saving || !writable;
-			React.useEffect(() => {
-				if (!automatic) return;
-				setDraft(null);
-				setNotice(null);
-			}, [automatic]);
-			const switchMode = (next) => {
-				if (busy || next === automatic) return;
-				setNotice(null);
-				onSetAuto?.(next);
-			};
-			const update = (tier, field, next) => {
-				setNotice(null);
-				setDraft((previous) => {
-					const buffer = previous ?? toDraft(current);
-					return { ...buffer, [tier]: { ...buffer[tier], [field]: next } };
-				});
-			};
-			const reset = () => {
-				setDraft(null);
-				setNotice(null);
-			};
-			const save = async () => {
-				if (!form || saving) return;
-				const normalized = {};
-				const ops = [];
-				for (const tier of TIERS) {
-					normalized[tier] = {};
-					for (const field of FIELDS) {
-						const raw = value[tier][field];
-						const number = Number(raw);
-						if (String(raw).trim() === "" || !Number.isFinite(number) || number < 0) {
-							setNotice({ tone: "bad", text: t("invalid") });
-							return;
-						}
-						normalized[tier][field] = String(number);
-						ops.push({ op: "set", path: ["prices", tier, field], value: number });
-					}
-				}
-				// Saving an edited price is an explicit manual override: flip the
-				// mode in the same write so the value just entered stays effective.
-				ops.push({ op: "set", path: ["autoPrices"], value: false });
-				setSaving(true);
-				setNotice(null);
-				try {
-					const landed = await form.mutate(ops);
-					if (!landed) {
-						setNotice({ tone: "bad", text: t("saveFailed") });
-						return;
-					}
-					setDraft(normalized);
-					setNotice({ tone: "ok", text: t("saved") });
-					onSaved?.();
-				} catch (error) {
-					setNotice({ tone: "bad", text: String(error?.message ?? error) });
-				} finally {
-					setSaving(false);
-				}
-			};
-			const shownNotice = notice ?? autoNotice ?? null;
-			return h("div", { className: "tgm-price-panel" },
-				h("div", { className: "tgm-price-modes" },
-					h("span", { className: "tgm-price-modes-label" }, t("priceMode")),
-					h("div", { className: "tgm-mode", role: "group", "aria-label": t("priceMode") },
-						h("button", {
-							type: "button",
-							className: "tgm-chipbtn",
-							"data-active": automatic,
-							"aria-pressed": automatic,
-							disabled: busy,
-							onClick: () => switchMode(true),
-						}, t("autoPricesLabel")),
-						h("button", {
-							type: "button",
-							className: "tgm-chipbtn",
-							"data-active": !automatic,
-							"aria-pressed": !automatic,
-							disabled: busy,
-							onClick: () => switchMode(false),
-						}, t("manualPricesLabel")))),
-				shownNotice ? h("div", { className: "tgm-price-notice", "data-tone": shownNotice.tone, role: "status" }, shownNotice.text) : null,
-				automatic
-					? h("p", { className: "tgm-price-note" }, t("priceAutoNote"))
-					: h(Fragment, null,
-						h("p", { className: "tgm-price-note" }, t("priceManualNote")),
-						TIERS.map((tier) => h("div", { className: "tgm-price-row", key: tier },
-							h("div", { className: "tgm-price-name" }, tierName(tier, t)),
-							FIELDS.map((field) => h("label", { className: "tgm-price-field", key: field },
-								h("span", null, t(field)),
-								h("input", {
-									className: "tgm-price-input",
-									type: "number",
-									inputMode: "decimal",
-									min: "0",
-									step: "any",
-									"aria-label": `${tierName(tier, t)} ${t(field)}`,
-									value: value[tier][field],
-									disabled: !writable || saving,
-									onChange: (event) => update(tier, field, event.target.value),
-								}))))),
-						h("div", { className: "tgm-price-actions" },
-							h("button", {
-								type: "button",
-								className: "tgm-button",
-								"data-primary": "true",
-								disabled: !writable || saving,
-								onClick: save,
-							}, saving ? t("saving") : t("save")),
-							dirty ? h("button", {
-								type: "button",
-								className: "tgm-button",
-								disabled: saving,
-								onClick: reset,
-							}, t("discard")) : null,
-							!form ? h("span", { className: "tgm-notice" }, t("noForm")) : null,
-							form && formSnapshot && !writable ? h("span", { className: "tgm-notice" }, t("readonly")) : null)));
-		}
-		//#endregion
-
-		//#region bundle settings (Plugins page)
-		/**
-		 * The bundle page's own settings: pricing is the only user-facing value
-		 * that does not belong to model selection, so it lives here instead of in
-		 * the cost sidebar or in cordis.patch.yml.
-		 */
-		function BundleSettings(props) {
-			const { t, form } = props;
-			const snapshot = useFormSnapshot(form);
-			const [togglingAuto, setTogglingAuto] = React.useState(false);
-			const [autoNotice, setAutoNotice] = React.useState(null);
-			const value = snapshot?.value ?? {};
-			const setAutoMode = React.useCallback(async (next) => {
-				if (!form) {
-					setAutoNotice({ tone: "bad", text: t("noForm") });
-					return;
-				}
-				setTogglingAuto(true);
-				setAutoNotice(null);
-				try {
-					const ops = [{ op: "set", path: ["autoPrices"], value: next }];
-					const current = form.getSnapshot()?.value ?? {};
-					if (!next && current.autoPrices !== false && !hasManualPrices(current.prices)) {
-						// Switching to manual starts from the currently auto-resolved
-						// prices when the user has never saved manual ones.
-						try {
-							const response = await fetch(`${SNAPSHOT_URL}?range=all`, {
-								headers: { accept: "application/json" },
-								cache: "no-store",
-							});
-							const payload = await response.json();
-							if (payload?.ok === true && payload.prices) {
-								for (const tier of TIERS) {
-									for (const field of FIELDS) {
-										const number = Number(payload.prices?.[tier]?.[field]);
-										if (Number.isFinite(number) && number >= 0) {
-											ops.push({ op: "set", path: ["prices", tier, field], value: number });
-										}
-									}
-								}
-							}
-						} catch {
-							// The user can still type the three prices.
-						}
-					}
-					const landed = await form.mutate(ops);
-					if (!landed) throw new Error(t("saveFailed"));
-				} catch (error) {
-					setAutoNotice({
-						tone: "bad",
-						text: `${t("autoToggleFailed")}: ${error instanceof Error ? error.message : String(error)}`,
-					});
-				} finally {
-					setTogglingAuto(false);
-				}
-			}, [form, t]);
-			return h("div", { className: "tgm-bundle-settings", "data-model-route-settings": "" },
-				h("style", null, CSS),
-				h("div", { className: "tgm-bundle-head" },
-					h("h3", { className: "tgm-bundle-title" }, t("settingsTitle")),
-					h("p", { className: "tgm-bundle-note" }, t("settingsNote"))),
-				h(PricePanel, {
-					form,
-					prices: value.prices,
-					manualPrices: value.prices,
-					autoPrices: value.autoPrices !== false,
-					onSetAuto: setAutoMode,
-					togglingAuto,
-					autoNotice,
-					t,
-				}));
-		}
-		//#endregion
-
 		//#region monitor body
 		function MonitorBody(props) {
-			const { t, form, useSessions } = props;
+			const { t, useSessions } = props;
 			const [range, setRange] = React.useState("all");
 			const [tick, setTick] = React.useState(0);
 			const { data, error, loading } = useSnapshot(range, tick);
@@ -2197,8 +2026,7 @@ window.__ModuleLoader__.load({
 						: null,
 					h("section", { className: "tgm-section" },
 						h("div", { className: "tgm-section-head" },
-							h("h2", null, t("byTier")),
-							h("span", { className: "tgm-section-hint" }, t("priceLocation"))),
+							h("h2", null, t("byTier"))),
 						h("div", { className: "tgm-tiers" },
 							tiers.map((row) => h(TierCard, {
 								key: row.tier,
@@ -2240,10 +2068,7 @@ window.__ModuleLoader__.load({
 								currency: data.currency,
 							})))
 							: h("div", { className: "tgm-list" }, h("div", { className: "tgm-row" }, h("div", { className: "tgm-row-main" }, h("div", { className: "tgm-row-sub" }, t("noRecentDecisions"))))))) : null,
-				h(DelegationList, { rows: delegations, t }),
-				data && totals?.requests === 0 ? h("section", { className: "tgm-section" },
-					h("div", { className: "tgm-section-head" }, h("h2", null, t("priceTitle"))),
-					h("p", { className: "tgm-price-note" }, t("priceLocation"))) : null));
+				h(DelegationList, { rows: delegations, t })));
 		}
 		//#endregion
 
@@ -2278,7 +2103,7 @@ window.__ModuleLoader__.load({
 		//#endregion
 
 		//#region plugin
-		const inject = ["slots", "locale", "sidebarRightTabs", "sidebarRight", "configForms"];
+		const inject = ["slots", "locale", "sidebarRightTabs", "sidebarRight"];
 
 		function monitorDefinition(t) {
 			return {
@@ -2305,7 +2130,6 @@ window.__ModuleLoader__.load({
 			const t = ctx.locale.bind(NS);
 			ctx.effect(() => ctx.locale.register(NS, { zh, en }), "model-route-monitor: dictionaries");
 			ctx.effect(() => ctx.sidebarRightTabs.register(monitorDefinition(t)), "model-route-monitor: tab type");
-			const form = typeof ctx.configForms?.get === "function" ? ctx.configForms.get(ENTRY_ID) : null;
 			const open = () => {
 				ctx.sidebarRight.openTab(KIND);
 			};
@@ -2313,7 +2137,6 @@ window.__ModuleLoader__.load({
 				name: "sidebar.right.pane.tab",
 				key: ID,
 				locale: NS,
-				inject: () => ({ form }),
 			}, MonitorBody)), "model-route-monitor: tab body");
 			ctx.effect(() => ctx.slots.inject("sidebar.right.pane.tab.title", () => ctx.slots.register({
 				name: "sidebar.right.pane.tab.title",
@@ -2327,19 +2150,12 @@ window.__ModuleLoader__.load({
 				locale: NS,
 				inject: () => ({ open }),
 			}, OpenButton)), "model-route-monitor: header open button");
-			ctx.effect(() => ctx.slots.inject("plugins.bundle.config", () => ctx.slots.register({
-				name: "plugins.bundle.config",
-				key: ID,
-				locale: NS,
-				inject: () => ({ form }),
-			}, BundleSettings)), "model-route: bundle settings");
+
 		}
 
 		exports.inject = inject;
 		exports.apply = apply;
 		exports.MonitorBody = MonitorBody;
-		exports.BundleSettings = BundleSettings;
-		exports.PricePanel = PricePanel;
 		exports.MonitorIcon = MonitorIcon;
 		exports.zh = zh;
 		exports.en = en;
@@ -2348,7 +2164,7 @@ window.__ModuleLoader__.load({
 		const inject = Array.from(new Set([...panel.inject, ...monitor.inject]));
 		/**
 		 * Mount both browser surfaces on the same context: the Models-page card
-		 * and the right-sidebar cost monitor plus the Plugins-page settings card.
+		 * and the right-sidebar cost monitor.
 		 */
 		function apply(ctx) {
 			panel.apply(ctx);

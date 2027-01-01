@@ -1,10 +1,10 @@
 /**
  * ModelRoute — one bundle, one Host row.
  *
- * The gateway (routing + delegation + judge test route) and the economy
+ * The gateway (routing + delegation + model test routes) and the economy
  * monitor (llm/stream observer + snapshot route) share one Config and one
  * lifecycle. The browser half in `client.js` contributes the Models-page
- * provider card, the Plugins-page bundle settings card (prices), and the
+ * provider card with pricing and the
  * right-sidebar cost dashboard.
  */
 import { Config, TierGatewayAdapter, gatewayApply, inject, name } from "./gateway.js";
