@@ -15,7 +15,7 @@ Per-turn model routing and live cost monitoring for [DeepSeek Harness](https://g
 
 [Quick start](#quick-start) · [Cost dashboard](#see-what-you-saved) · [How it works](#how-it-works) · [中文](README.zh.md)
 
-<img src="packages/dsh-model-route/docs/assets/hero-en.png" width="100%" alt="ModelRoute overview: per-turn routing with a live cost dashboard (illustrative demo data)">
+<img src="packages/dsh-model-route/docs/assets/hero-en.webp" width="100%" alt="ModelRoute overview: per-turn routing with a live cost dashboard (illustrative demo data)">
 
 </div>
 
@@ -34,10 +34,10 @@ Per-turn model routing and live cost monitoring for [DeepSeek Harness](https://g
 The **ModelRoute cost** tab turns routing into a number you can inspect — actual spend, what the same tokens would cost on your Opus tier, and where the difference comes from.
 
 <p align="center">
-  <img src="packages/dsh-model-route/docs/assets/monitor-en-light.png" width="430" alt="ModelRoute cost monitor showing actual cost, all-Opus baseline, savings by tier and session (illustrative demo data)">
+  <img src="packages/dsh-model-route/docs/assets/monitor-en-light.webp" width="430" alt="ModelRoute cost monitor showing actual cost, all-Opus baseline, savings by tier and session (illustrative demo data)">
 </p>
 
-<p align="center"><sub>Live cost dashboard with illustrative demo data. <a href="packages/dsh-model-route/docs/assets/monitor-en-dark.png">Dark-mode preview</a>.</sub></p>
+<p align="center"><sub>Live cost dashboard with illustrative demo data. <a href="packages/dsh-model-route/docs/assets/monitor-en-dark.webp">Dark-mode preview</a>.</sub></p>
 
 - **Actual cost vs all-Opus baseline**, with the savings amount and rate for the selected time window.
 - **Breakdown by tier and session**: requests, token usage, cost share and savings rate.

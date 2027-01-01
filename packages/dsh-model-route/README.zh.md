@@ -9,7 +9,7 @@
 ModelRoute 只注册一个 provider 路由（`model-route`），里面只有一个模型 `auto`。每个新的用户回合由判定模型从 `haiku` / `sonnet` / `opus` 中选一档，再转发到你为该档映射的 provider 和模型。同一个包还提供可选的委派选模工具（`route_tier`）、Models 页的模型与单价配置卡，以及右栏的成本看板。只需要安装一个包、配置一行 Host 插件。
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ochprince/model-route/main/packages/dsh-model-route/docs/assets/hero-zh.png" width="100%" alt="ModelRoute 产品概览：按轮路由与实时成本看板（演示数据）">
+  <img src="https://raw.githubusercontent.com/ochprince/model-route/main/packages/dsh-model-route/docs/assets/hero-zh.webp" width="100%" alt="ModelRoute 产品概览：按轮路由与实时成本看板（演示数据）">
 </p>
 
 ## 快速开始

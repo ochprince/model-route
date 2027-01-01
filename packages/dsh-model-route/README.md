@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 ModelRoute registers one provider route (`model-route`) with one model (`auto`). For each new user turn a judge picks `haiku`, `sonnet` or `opus`; the request then goes to the provider and model you mapped to that tier. The same package adds an optional delegation tool (`route_tier`), a Models card for model selection and pricing and a right-sidebar cost dashboard. There is one package to install and one Host row to configure.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/ochprince/model-route/main/packages/dsh-model-route/docs/assets/hero-en.png" width="100%" alt="ModelRoute overview: per-turn routing with a live cost dashboard (illustrative demo data)">
+  <img src="https://raw.githubusercontent.com/ochprince/model-route/main/packages/dsh-model-route/docs/assets/hero-en.webp" width="100%" alt="ModelRoute overview: per-turn routing with a live cost dashboard (illustrative demo data)">
 </p>
 
 ## Quick start
