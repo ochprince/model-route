@@ -1113,6 +1113,9 @@ window.__ModuleLoader__.load({
 			"tab.title": "ModelRoute 成本",
 			"guide.title": "ModelRoute 成本监控",
 			"guide.description": "实时查看 Opus / Sonnet / Haiku 用量与相对全 Opus 的节省",
+			"config.title": "ModelRoute 配置",
+			"config.description": "模型、判定端点、档位和单价已统一到「设置 → 模型 → ModelRoute」。点击右侧「编辑」后可一次应用全部修改。",
+			"config.open": "打开模型设置",
 			"open": "打开 ModelRoute 成本监控",
 			"title": "ModelRoute 成本监控",
 			"refresh": "立即刷新",
@@ -1228,6 +1231,9 @@ window.__ModuleLoader__.load({
 			"tab.title": "ModelRoute Cost",
 			"guide.title": "ModelRoute cost monitor",
 			"guide.description": "Live Opus / Sonnet / Haiku usage and savings versus all-Opus",
+			"config.title": "ModelRoute configuration",
+			"config.description": "Models, judge endpoint, tiers and prices now live under Settings → Models → ModelRoute. Click Edit to apply them together.",
+			"config.open": "Open model settings",
 			"open": "Open ModelRoute cost monitor",
 			"title": "ModelRoute cost monitor",
 			"refresh": "Refresh now",
@@ -1343,6 +1349,7 @@ window.__ModuleLoader__.load({
 
 		//#region styles
 		const CSS = `
+.tgm-config-guide{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:var(--tgm-hair);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}.tgm-config-guide-copy{min-width:0}.tgm-config-guide h3{margin:0 0 4px;font-size:13px;line-height:20px;color:var(--dsw-alias-label-primary)}.tgm-config-guide p{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
 .tgm-root{
  --tgm-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
  --tgm-hair:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent);
@@ -2150,7 +2157,17 @@ window.__ModuleLoader__.load({
 		//#endregion
 
 		//#region plugin
-		const inject = ["slots", "locale", "sidebarRightTabs", "sidebarRight"];
+		const inject = ["slots", "locale", "sidebarRightTabs", "sidebarRight", "settingsNavigation"];
+
+		function ConfigGuide({ openSettings, t }) {
+			const text = (key, fallback) => typeof t === "function" ? t(key) : fallback;
+			const open = typeof openSettings === "function" ? () => openSettings("models") : null;
+			return h("div", { className: "tgm-config-guide", "data-model-route-config-guide": "" },
+				h("div", { className: "tgm-config-guide-copy" },
+					h("h3", null, text("config.title", "ModelRoute configuration")),
+					h("p", null, text("config.description", "Configure ModelRoute in Settings → Models."))),
+				open ? h("button", { type: "button", className: "tgm-button", "data-primary": "true", onClick: open }, text("config.open", "Open model settings")) : null);
+		}
 
 		function monitorDefinition(t) {
 			return {
@@ -2175,6 +2192,9 @@ window.__ModuleLoader__.load({
 		 */
 		function apply(ctx) {
 			const t = ctx.locale.bind(NS);
+			const openModelsSettings = typeof ctx.settingsNavigation?.open === "function"
+				? () => ctx.settingsNavigation.open({ section: "models" })
+				: undefined;
 			ctx.effect(() => ctx.locale.register(NS, { zh, en }), "model-route-monitor: dictionaries");
 			ctx.effect(() => ctx.sidebarRightTabs.register(monitorDefinition(t)), "model-route-monitor: tab type");
 			const open = () => {
@@ -2197,6 +2217,11 @@ window.__ModuleLoader__.load({
 				locale: NS,
 				inject: () => ({ open }),
 			}, OpenButton)), "model-route-monitor: header open button");
+			ctx.effect(() => ctx.slots.inject("plugins.bundle.config", () => ctx.slots.register({
+				name: "plugins.bundle.config",
+				key: ID,
+				inject: () => ({ openSettings: openModelsSettings, t }),
+			}, ConfigGuide)), "model-route: configuration guide");
 
 		}
 
@@ -2204,6 +2229,7 @@ window.__ModuleLoader__.load({
 		exports.apply = apply;
 		exports.MonitorBody = MonitorBody;
 		exports.MonitorIcon = MonitorIcon;
+		exports.ConfigGuide = ConfigGuide;
 		exports.zh = zh;
 		exports.en = en;
 			return module.exports;

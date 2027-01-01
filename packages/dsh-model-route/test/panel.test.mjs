@@ -82,6 +82,7 @@ assert.deepEqual(exports.inject, [
 	"locale",
 	"sidebarRightTabs",
 	"sidebarRight",
+	"settingsNavigation",
 ]);
 assert.equal(typeof exports.apply, "function");
 ok("client plugin exports the inject/apply contract");
@@ -139,6 +140,7 @@ const ctx = {
 		},
 	},
 	configForms: { get: () => null },
+	settingsNavigation: { open() {} },
 	effect(fn) {
 		return fn();
 	},
@@ -160,8 +162,8 @@ const ctx = {
 	},
 };
 exports.apply(ctx);
-assert.equal(registrations.length, 4);
-assert.ok(!registrations.some((r) => r.slotName === "plugins.bundle.config"));
+assert.equal(registrations.length, 5);
+assert.ok(registrations.some((r) => r.slotName === "plugins.bundle.config"));
 assert.equal(registrations[0].slotName, "settings.models.provider-card");
 assert.equal(registrations[0].descriptor.name, "settings.models.provider-card");
 assert.equal(registrations[0].descriptor.key, "llm-model-route");
@@ -171,7 +173,13 @@ assert.equal(injected.remote, ctx.remote);
 assert.equal(injected.forms, ctx.configForms);
 assert.equal(typeof injected.watch, "function");
 assert.equal(typeof registrations[0].component, "function");
-ok("apply registers the provider-card panel keyed by the gateway namespace");
+const guideRegistration = registrations.find((entry) => entry.slotName === "plugins.bundle.config");
+assert.ok(guideRegistration, "the plugin page keeps a configuration guide");
+const guideTree = guideRegistration.component(guideRegistration.descriptor.inject());
+assert.equal(guideTree.props["data-model-route-config-guide"], "");
+assert.equal(typeof guideTree.props.children[1].props.onClick, "function");
+guideTree.props.children[1].props.onClick();
+ok("apply registers the provider-card panel and a one-click configuration guide");
 
 // The watch helper follows the Host's catalog invalidations and disposes them.
 let notified = 0;

@@ -86,7 +86,8 @@ for (const readme of ["README.md", "README.zh.md"]) {
 assert.match(client, /window\.__ModuleLoader__\.load/);
 assert.match(client, /id: "@ochprince\/dsh-model-route"/);
 assert.match(client, /settings\.models\.provider-card/);
-assert.doesNotMatch(client, /plugins\.bundle\.config/);
+assert.match(client, /plugins\.bundle\.config/);
+assert.match(client, /data-model-route-config-guide/);
 assert.match(client, /sidebar\.right\.pane\.tab/);
 assert.match(client, /conversation\.session\.header\.utilities/);
 assert.match(client, /const NS = "llm-model-route"/);
