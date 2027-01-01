@@ -69,7 +69,7 @@
 
 到这一步就能用了。单价默认按内置价格表自动匹配；需要覆盖时在档位下方选择 **手动**。右栏的 **ModelRoute 成本** 页展示花费、节省和最近判定。
 
-### 在 Discover 中添加 ModelRoute
+## 在插件-发现中添加 ModelRoute
 
 DeepSeek Harness 默认不带插件索引。先在 **Plugins** 中开启实验性的 **Custom plugin indexes**，再打开 **Discover → Add index source**，填入：
 
