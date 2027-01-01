@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="packages/dsh-model-route/assets/logo.svg" width="96" height="96" alt="ModelRoute logo">
+
 # ModelRoute
 
 **让每一轮对话，都用得起的最便宜模型。**

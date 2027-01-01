@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="packages/dsh-model-route/assets/logo.svg" width="96" height="96" alt="ModelRoute logo">
+
 # ModelRoute
 
 **Every turn, on the cheapest model that can do it.**

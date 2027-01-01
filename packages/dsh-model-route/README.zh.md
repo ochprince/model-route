@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/ochprince/model-route/main/packages/dsh-model-route/assets/logo.svg" width="80" height="80" alt="ModelRoute logo">
+
 # @ochprince/dsh-model-route
 
 **给 DeepSeek Harness 用的智能模型路由与成本监控，一个包搞定。**

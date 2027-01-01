@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/ochprince/model-route/main/packages/dsh-model-route/assets/logo.svg" width="80" height="80" alt="ModelRoute logo">
+
 # @ochprince/dsh-model-route
 
 **Smart per-turn model routing and cost monitoring for the DeepSeek Harness, in one bundle.**
