@@ -6,7 +6,7 @@
 
 ## 概述
 
-ModelRoute 只注册一个 provider 路由（`model-route`），里面只有一个模型 `auto`。每个新的用户回合由判定模型从 `haiku` / `sonnet` / `opus` 中选一档，再转发到你为该档映射的 provider 和模型。同一个包还提供可选的委派选模工具（`route_tier`）、Models 页的配置卡、插件页的价格设置，以及右栏的成本看板。只需要安装一个包、配置一行 Host 插件。
+ModelRoute 只注册一个 provider 路由（`model-route`），里面只有一个模型 `auto`。每个新的用户回合由判定模型从 `haiku` / `sonnet` / `opus` 中选一档，再转发到你为该档映射的 provider 和模型。同一个包还提供可选的委派选模工具（`route_tier`）、Models 页的模型与单价配置卡，以及右栏的成本看板。只需要安装一个包、配置一行 Host 插件。
 
 ## 快速开始
 
@@ -14,17 +14,18 @@ ModelRoute 只注册一个 provider 路由（`model-route`），里面只有一�
    - npm（推荐）：`@ochprince/dsh-model-route`
    - Git 备用（无需发布）：`github:ochprince/model-route#path:packages/dsh-model-route`
    - 本地路径（仅开发）：填 `packages/dsh-model-route` 的绝对路径
-2. 打开 **设置 → 模型 → ModelRoute**，把 Opus、Sonnet、Haiku 映射到 Harness 里已有的任意 provider 模型；填写判定端点和 API Key 后点「测试」。
+2. 在 **设置 → 模型 → ModelRoute** 右侧点击「编辑」，把 Opus、Sonnet、Haiku 映射到 Harness 里已有的任意 provider 模型；填写判定端点和 API Key 后点击「应用」统一保存。
 3. 把默认模型（或某个会话）指向 provider `model-route`、模型 `auto`。
 
-到这一步就能用了。单价默认按内置价格表自动匹配，只有需要覆盖时才打开 **插件 → ModelRoute**。不需要修改 `cordis.patch.yml`。
+「测试」会用当前表单分别调用判定模型和各档主模型，逐项显示结果，可能产生费用。
+
+单价默认自动匹配，可在档位下方切换为手动。不需要修改 `cordis.patch.yml`。
 
 ## 配置放在哪里
 
 | 位置 | 修改内容 |
 | --- | --- |
-| **设置 → 模型 → ModelRoute** | 档位映射、判定家族/端点/模型/API Key、判定代理和「测试」按钮 |
-| **插件 → ModelRoute** | 成本监控的档位单价（自动或手动） |
+| **设置 → 模型 → ModelRoute** | 判定模型、密钥、代理、档位映射、自动或手动单价 |
 | **右栏 → ModelRoute 成本** | 只读展示用量、成本、节省、会话、最近判定和委派记录 |
 
 其余选项都有可用的默认值。下面的高级 YAML 字段是给特殊部署准备的，不是首次使用必需。
@@ -60,7 +61,7 @@ ModelRoute 只注册一个 provider 路由（`model-route`），里面只有一�
 
 ### 单价
 
-**自动**（默认）按三档当前映射的 provider/model 匹配内置价格表。**手动**通过同一个配置表单把三档的三个数字写入插件配置；保存单价时会在同一次写入里切到手动。切回自动后手动值仍保留。
+**自动**（默认）按三档当前映射的 provider/model 匹配内置价格表。**手动**模式下，每档一行，填写输入、输出和缓存读单价（USD / 百万 token）。点击「应用」一起保存模型与单价。切回自动后手动值仍保留。
 
 成本侧栏是只读的。它每 2 秒轮询本机同源快照，断线时保留最后一份数据。
 
@@ -119,7 +120,7 @@ route_tier(task="重构调度层", context="只改 crates/scheduler，保持公�
 
 ```bash
 npm run test          # 路由核心
-npm run test:panel    # Models 卡片与插件页设置客户端
+npm run test:panel    # 模型与单价配置卡
 npm run test:monitor  # 计价与聚合模型
 npm run test:package  # manifest、patch、locale、图标、客户端注册
 ```

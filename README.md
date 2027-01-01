@@ -8,7 +8,7 @@
 
 Smart model routing and cost monitoring for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness):
 each request pays for one cheap judgment and then runs on `haiku` / `sonnet` / `opus` as that
-judgment decided. It is one bundle, one Host row, and two in-app settings surfaces.
+judgment decided. It is one bundle, one Host row, and one settings card.
 
 [Quick start](#quick-start) · [Configuration](#configuration) · [Behaviour](#behaviour) · [中文](README.zh.md)
 
@@ -39,14 +39,16 @@ your request ─► judge model (~1s) ─► haiku | sonnet | opus ─► the mo
 - Git fallback (no publish step needed): `github:ochprince/model-route#path:packages/dsh-model-route`
 - local checkout (development only): an absolute path to `packages/dsh-model-route`
 
-**2. Map the three tiers** in **Settings → Models → ModelRoute**: pick any provider and model
-already configured in Harness, fill the judge endpoint and API key, and press **Test**. Provider
+**2. Map the three tiers** in **Settings → Models → ModelRoute**. Click **Edit**, pick any provider and model
+already configured in Harness, fill the judge endpoint and API key, and press **Apply**. Provider
 names refer to existing Models-page routes — endpoints, keys and protocols stay there.
+
+**Test** sends real requests to the judge and each configured primary model using the current draft. Results appear separately. Provider charges may apply.
 
 **3. Point the default model** (or one session) at provider `model-route`, model `auto`.
 
-No `cordis.patch.yml` edit is needed. Prices follow the bundled catalog; change them in
-**Plugins → ModelRoute** only if you want to override. The **ModelRoute cost** tab in the right
+No `cordis.patch.yml` edit is needed. Prices follow the bundled catalog by default.
+Select **Manual** below the tiers to override them. The **ModelRoute cost** tab in the right
 sidebar shows spend, savings and recent decisions.
 
 ## Behaviour
@@ -60,8 +62,8 @@ sidebar shows spend, savings and recent decisions.
 | Judge endpoint failure | `fallbackTier`; the request still completes |
 | An explicit `opus`/`sonnet`/`haiku` | bypasses judgment |
 
-The Models-page ModelRoute card edits tiers, the judge endpoint and the API key. The bundle's
-Plugins page edits prices. The right sidebar shows spend per tier, savings against an all-opus
+The Models-page ModelRoute card edits tiers, the judge endpoint, the API key and prices.
+The right sidebar shows spend per tier, savings against an all-opus
 baseline, and recent decisions. What the judge is given and how it decides:
 [`docs/judge-prompt.md`](docs/judge-prompt.md).
 
@@ -69,8 +71,7 @@ baseline, and recent decisions. What the judge is given and how it decides:
 
 | Where | What |
 | --- | --- |
-| **Settings → Models → ModelRoute** | tier → provider + model, judge family/endpoint/model/API key, judge proxy, Test button |
-| **Plugins → ModelRoute** | cost-monitor prices: Auto (bundled catalog) or Manual per-tier USD/1M |
+| **Settings → Models → ModelRoute** | Judge, credentials, proxy, tier mappings and automatic or manual prices |
 | `cordis.patch.yml` (optional) | advanced defaults only: failover, judge timeouts/budget, auxiliary tiers, delegation, cache, access log |
 
 Everything that a normal install needs has a working default. The complete field reference is in

@@ -6,7 +6,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-ModelRoute registers one provider route (`model-route`) with one model (`auto`). For each new user turn a judge picks `haiku`, `sonnet` or `opus`; the request then goes to the provider and model you mapped to that tier. The same package adds an optional delegation tool (`route_tier`), a Models-page configuration card, bundle-level price settings and a right-sidebar cost dashboard. There is one package to install and one Host row to configure.
+ModelRoute registers one provider route (`model-route`) with one model (`auto`). For each new user turn a judge picks `haiku`, `sonnet` or `opus`; the request then goes to the provider and model you mapped to that tier. The same package adds an optional delegation tool (`route_tier`), a Models card for model selection and pricing and a right-sidebar cost dashboard. There is one package to install and one Host row to configure.
 
 ## Quick start
 
@@ -14,17 +14,18 @@ ModelRoute registers one provider route (`model-route`) with one model (`auto`).
    - npm (recommended): `@ochprince/dsh-model-route`
    - Git fallback (no publish step needed): `github:ochprince/model-route#path:packages/dsh-model-route`
    - local checkout (development only): an absolute path to `packages/dsh-model-route`
-2. Open **Settings → Models → ModelRoute** and map Opus, Sonnet and Haiku to any provider models already configured in Harness. Add a judge endpoint and its API key, then press **Test**.
+2. Click **Edit** under **Settings → Models → ModelRoute** and map Opus, Sonnet and Haiku to any provider models already configured in Harness. Add a judge endpoint and its API key, then press **Apply**.
 3. Point the default model (or one session) at provider `model-route`, model `auto`.
 
-That is enough. Prices follow the bundled catalog automatically; open **Plugins → ModelRoute** only when you want to override them. No `cordis.patch.yml` edit is required.
+**Test** sends real requests to the judge and each configured primary model using the current draft. Results appear separately. Provider charges may apply.
+
+Prices follow the bundled catalog by default. Select **Manual** below the tiers to override them. No `cordis.patch.yml` edit is required.
 
 ## Where to configure
 
 | Location | What it changes |
 | --- | --- |
-| **Settings → Models → ModelRoute** | Tier mappings, judge family/endpoint/model/API key, judge proxy, and the judge Test button |
-| **Plugins → ModelRoute** | Cost-monitor unit prices (auto or manual) |
+| **Settings → Models → ModelRoute** | Judge, credentials, proxy, tier mappings and automatic or manual prices |
 | **Right sidebar → ModelRoute cost** | Read-only usage, cost, savings, sessions, recent decisions and delegation records |
 
 Everything else has a working default. The advanced YAML fields below exist for unusual deployments, not for first use.
@@ -60,7 +61,7 @@ Tiers with no configured price contribute tokens but no cost or savings. Only re
 
 ### Prices
 
-**Auto** (default) resolves each tier's current provider/model against the bundled price catalog. **Manual** stores your own three numbers per tier in the plugin configuration through the same config form; saving prices flips the price mode to Manual in the same write. Manual values survive an Auto round-trip.
+**Auto** (default) resolves each tier's current provider/model against the bundled price catalog. **Manual** shows one row per tier for input, output and cache-read prices in USD per million tokens. **Apply** saves the model selections and prices together. Manual values survive an Auto round-trip.
 
 The cost sidebar is read-only. It polls this Host's same-origin snapshot every two seconds and keeps the last snapshot when disconnected.
 
@@ -119,7 +120,7 @@ The returned `provider` and `model` can be passed to a subagent tool that suppor
 
 ```bash
 npm run test          # routing core
-npm run test:panel    # Models card and bundle settings client
+npm run test:panel    # Models card and price editor
 npm run test:monitor  # pricing and aggregation model
 npm run test:package  # manifest, patch, locale, icons, client registration
 ```

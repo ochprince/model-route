@@ -4,32 +4,13 @@ ModelRoute routes each user turn to the cheapest model tier that can finish it, 
 
 ## Install
 
-ModelRoute is one bundle with one Host row. Install `@ochprince/dsh-model-route` from **Plugins → Add plugin** using the npm package name. If the npm registry is unreachable, use the Git spec `github:ochprince/model-route#path:packages/dsh-model-route` instead; a local checkout path is for development only. The package ships the gateway, delegation tool, Models-page card, bundle settings page and cost sidebar together; there is nothing else to install.
+ModelRoute is one bundle with one Host row. Install `@ochprince/dsh-model-route` from **Plugins → Add plugin** using the npm package name. If the npm registry is unreachable, use the Git spec `github:ochprince/model-route#path:packages/dsh-model-route` instead; a local checkout path is for development only. The bundle includes routing, delegation and cost monitoring.
 
-After installing, open a new Harness session or refresh the page. Models → ModelRoute and the ModelRoute bundle page appear automatically.
+## Models and prices
 
-## Configure
+Click **Edit** under **Settings → Models → ModelRoute**. Choose a judge and one upstream model per tier. The judge proxy is optional. Prices follow the bundled catalog by default. Manual mode accepts input, output and cache-read prices in USD per million tokens. Click **Apply** to save all changes together.
 
-There are two configuration surfaces, both inside the plugin's own UI. Editing `cordis.patch.yml` is not required.
-
-### Settings → Models → ModelRoute
-
-Model selection lives where the other providers live:
-
-- **Tiers**: choose a provider and model for Opus, Sonnet and Haiku.
-- **Judge**: choose JEV or StartLux, enter its endpoint and model, and store its API key in the credential service. The Test button runs one real judgment with the staged values.
-- **Proxy**: optional, collapsed by default, applies only to judge calls.
-
-Everything else uses working defaults. Fallback tier, auxiliary calls, delegation, cache and decision logging stay on their defaults unless you deliberately set them in the advanced YAML fields documented in the package README.
-
-### Plugins → ModelRoute
-
-Pricing lives on the bundle's own page:
-
-- **Auto** (default) matches the current tier models against the bundled price catalog.
-- **Manual** lets you enter input, output and cache-read prices per tier in USD per million tokens. Saving prices switches the same row to Manual; switching back to Auto keeps the manual values for later.
-
-The right-sidebar **ModelRoute cost** tab is read-only: it shows usage, cost, savings and recent decisions. Unit prices are not edited there.
+**Test** calls the judge and each configured primary model using the draft settings. Provider charges may apply.
 
 ## Behavior
 

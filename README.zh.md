@@ -7,7 +7,7 @@
 **让每一轮对话，都用得起的最便宜模型。**
 
 给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 用的智能模型路由与成本监控：
-每次提问先花一次很便宜的判定，决定这一轮该用 `haiku` / `sonnet` / `opus`。一个包、一行 Host 插件、两处应用内配置。
+每次提问先花一次很便宜的判定，决定这一轮该用 `haiku` / `sonnet` / `opus`。一个包、一行 Host 插件、一张配置卡。
 
 [快速开始](#快速开始) · [配置](#配置) · [行为](#行为) · [English](README.md)
 
@@ -36,11 +36,13 @@ ModelRoute 只注册**一个** provider 路由，里面只有一个模型 `auto`
 - Git 备用（无需发布）：`github:ochprince/model-route#path:packages/dsh-model-route`
 - 本地路径（仅开发）：`packages/dsh-model-route` 的绝对路径
 
-**2. 映射三个档位**：打开 **设置 → 模型 → ModelRoute**，为 Opus / Sonnet / Haiku 选择 Harness 里已有的 provider 和模型；填写判定端点和 API Key，点「测试」。`provider` 就是 Models 页已有的路由——地址、密钥和协议仍在那边管理。
+**2. 映射三个档位**：在 **设置 → 模型 → ModelRoute** 右侧点击「编辑」，为 Opus / Sonnet / Haiku 选择 Harness 里已有的 provider 和模型；填写判定端点和 API Key，点击「应用」统一保存。`provider` 就是 Models 页已有的路由——地址、密钥和协议仍在那边管理。
+
+「测试」会用当前表单分别调用判定模型和各档主模型，逐项显示结果，可能产生费用。
 
 **3. 指向 `auto`**：把默认模型（或某个会话）设为 provider `model-route`、模型 `auto`。
 
-不需要改 `cordis.patch.yml`。单价默认按内置价格表自动匹配；需要覆盖时到 **插件 → ModelRoute** 修改。右栏的 **ModelRoute 成本** 页展示花费、节省和最近判定。
+不需要改 `cordis.patch.yml`。单价默认自动匹配，可在档位下方切换为手动。右栏的 **ModelRoute 成本** 页展示花费、节省和最近判定。
 
 ## 行为
 
@@ -53,14 +55,13 @@ ModelRoute 只注册**一个** provider 路由，里面只有一个模型 `auto`
 | 判定端点失败 | `fallbackTier`，请求照常完成 |
 | 显式选 `opus`/`sonnet`/`haiku` | 绕过判定 |
 
-Models 页的 ModelRoute 卡片直接改档位、判定端点和 API Key；插件页改价格；右栏看按档位统计的花费、相对「全部用 opus」的节省，以及最近判定记录。判定本身读到什么、依据哪些原则，见 [`docs/judge-prompt.zh.md`](docs/judge-prompt.zh.md)。
+Models 页的 ModelRoute 卡片统一管理档位、判定端点、API Key 和单价。右栏看按档位统计的花费、相对「全部用 opus」的节省，以及最近判定记录。判定本身读到什么、依据哪些原则，见 [`docs/judge-prompt.zh.md`](docs/judge-prompt.zh.md)。
 
 ## 配置
 
 | 位置 | 修改内容 |
 | --- | --- |
-| **设置 → 模型 → ModelRoute** | 档位 → provider + 模型、判定家族/端点/模型/API Key、判定代理、测试按钮 |
-| **插件 → ModelRoute** | 成本监控单价：自动匹配内置价格表，或手动填写每档 USD/百万 token |
+| **设置 → 模型 → ModelRoute** | 判定模型、密钥、代理、档位映射、自动或手动单价 |
 | `cordis.patch.yml`（可选） | 仅高级默认值：故障转移、判定超时/预算、辅助档位、委派、缓存、访问日志 |
 
 正常安装需要的配置都有默认值。完整字段参考见 [`packages/dsh-model-route/README.zh.md`](packages/dsh-model-route/README.zh.md#高级配置可选)。
