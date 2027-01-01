@@ -77,8 +77,10 @@ for (const color of ["#405DE9", "#809FFF", "#70ADFF", "#527EFF", "#3956DA", "#57
 	assert.ok(logo.includes(color), `brand asset keeps ${color}`);
 	assert.ok(monitorIconSource.includes(color), `cost monitor icon keeps ${color}`);
 }
+// npm renders the package README left-aligned, so the package READMEs stay
+// without a standalone logo; the centered root READMEs host the brand mark.
 for (const readme of ["README.md", "README.zh.md"]) {
-	assert.ok(read(readme).includes("packages/dsh-model-route/assets/logo.svg"), `${readme} shows the brand asset`);
+	assert.ok(!read(readme).includes("assets/logo.svg"), `${readme} stays without a logo`);
 }
 
 assert.match(client, /window\.__ModuleLoader__\.load/);
