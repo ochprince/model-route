@@ -113,6 +113,7 @@ mockHost.routes = [];
 function mockHost({ upstreamFailures = 0, requests = [], contextWindows = {} } = {}) {
 	let remainingFailures = upstreamFailures;
 	const streams = [];
+	const listeners = new Map();
 	const llm = {
 		async resolveModelInfo(provider, model) {
 			const contextWindow = contextWindows[`${provider}/${model}`];
@@ -181,7 +182,13 @@ function mockHost({ upstreamFailures = 0, requests = [], contextWindows = {} } =
 			return undefined;
 		},
 		effect(fn) { const dispose = fn(); return () => typeof dispose === "function" ? dispose() : undefined; },
-		on(event, handler) { (mockHost.listeners ??= {})[event] = handler; },
+		on(event, handler) {
+			if (!listeners.has(event)) listeners.set(event, []);
+			listeners.get(event).push(handler);
+		},
+		emit(event) {
+			for (const handler of listeners.get(event) ?? []) handler();
+		},
 		inject(_services, callback) {
 			callback({
 				webServer: {
@@ -688,10 +695,10 @@ await check("route_tier honours max_tier and reports a fallback when judging fai
 		apply(host.ctx, config);
 		assert.equal(mockHost.tool?.name, "route_tier", "initial tool name");
 		live = { enabled: true, toolName: "pick_model" };
-		mockHost.listeners["loader/volatile-update"]();
+		host.ctx.emit("loader/volatile-update");
 		assert.equal(mockHost.tool?.name, "pick_model", "tool swapped in place");
 		live = { enabled: false, toolName: "pick_model" };
-		mockHost.listeners["loader/volatile-update"]();
+		host.ctx.emit("loader/volatile-update");
 		assert.equal(mockHost.tool, undefined, "disabled config withdraws the tool");
 	});
 
