@@ -53,7 +53,7 @@ Each writes a separate decision file and matching manifest under `results/`:
 - **V1** · `--method ridge` (default) → `decisions.csv` (Ridge + neighbours).
 
 The frozen configuration below and the [original run](#actual-local-run) refer
-to V1. Use the [source tags](../../README.md#daizongrouter-method-history) to
+to V1. Use the [source tags](../../docs/roadmap.md#daizongrouter-method-history) to
 inspect historical code; the V1 runner predates the `--method` option.
 
 - Evaluated router: **DaizongRouter**, distribution `daizong-router==0.1.0`,

@@ -1,0 +1,116 @@
+{
+  "format": 1,
+  "title": {
+    "en": "ModelRoute",
+    "zh": "ModelRoute 智能模型路由"
+  },
+  "description": {
+    "en": "The official ModelRoute plugin index for DeepSeek Harness: per-turn model routing with a live cost dashboard.",
+    "zh": "ModelRoute 的 DeepSeek Harness 插件索引：按轮模型路由与实时成本看板。"
+  },
+  "metadata": {
+    "categories": {
+      "model": {
+        "title": {
+          "en": "Models & providers",
+          "zh": "模型与路由"
+        }
+      }
+    },
+    "labels": {
+      "model-routing": {
+        "title": {
+          "en": "Model routing",
+          "zh": "模型路由"
+        }
+      },
+      "cost-control": {
+        "title": {
+          "en": "Cost control",
+          "zh": "成本控制"
+        }
+      }
+    },
+    "sortKeys": {
+      "published": {
+        "title": {
+          "en": "Published",
+          "zh": "发布时间"
+        },
+        "order": "desc"
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "@ochprince/dsh-model-route",
+      "title": {
+        "en": "ModelRoute",
+        "zh": "ModelRoute 智能模型路由"
+      },
+      "description": {
+        "en": "Per-turn model routing for DeepSeek Harness with a live right-sidebar cost dashboard. One bundle; configure tiers, judge and prices in the UI.",
+        "zh": "为 DeepSeek Harness 提供按轮模型路由与右栏实时成本看板。一个包即可使用，档位、判定模型与单价均可界面配置。"
+      },
+      "icon": "icon.svg",
+      "author": "ochprince",
+      "homepage": "https://github.com/ochprince/model-route#readme",
+      "repository": {
+        "url": "https://github.com/ochprince/model-route",
+        "directory": "packages/dsh-model-route"
+      },
+      "metadata": {
+        "category": "model",
+        "labels": [
+          "model-routing",
+          "cost-control"
+        ],
+        "sortKeys": {
+          "published": 1798778078
+        }
+      },
+      "versions": [
+        {
+          "version": "0.4.3",
+          "publishTimestamp": 1798778078,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "^0.4.0-rc.1"
+          }
+        },
+        {
+          "version": "0.4.2",
+          "publishTimestamp": 1798773426,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "^0.4.0-rc.1"
+          }
+        },
+        {
+          "version": "0.4.1",
+          "publishTimestamp": 1798709704,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "^0.4.0-rc.1"
+          }
+        },
+        {
+          "version": "0.4.0",
+          "publishTimestamp": 1798708973,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": "^0.4.0-rc.1"
+          }
+        }
+      ]
+    }
+  ]
+}

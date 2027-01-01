@@ -120,7 +120,7 @@ instance. All three versions use the same training records and inference API.
 - **V1 · `ridge`** (default): `RouterHyperparameters()` blends per-model
   Ridge regressions with outcomes from similar prompts.
 
-See the [source tags and reports](../README.md#daizongrouter-method-history)
+See the [source tags and reports](../docs/roadmap.md#daizongrouter-method-history)
 and [evaluation notes](docs/Method.md). The method numbers are independent
 of the Python package version.
 

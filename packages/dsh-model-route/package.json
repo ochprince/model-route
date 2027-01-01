@@ -1,6 +1,6 @@
 {
   "name": "@ochprince/dsh-model-route",
-  "description": "ModelRoute: smart per-turn model routing plus cost monitoring for the DeepSeek Harness",
+  "description": "ModelRoute: cost-aware per-turn model routing and live cost monitoring for DeepSeek Harness",
   "version": "0.4.3",
   "publishConfig": {
     "access": "public"
@@ -16,9 +16,15 @@
   },
   "keywords": [
     "deepseek-harness",
+    "dsh",
     "dsh-plugin",
+    "dsh-bundle",
     "model-routing",
-    "cost-monitoring"
+    "llm-router",
+    "cost-monitoring",
+    "cost-optimization",
+    "token-cost",
+    "cordis"
   ],
   "type": "module",
   "main": "lib/index.js",

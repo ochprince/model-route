@@ -4,84 +4,134 @@
 
 # ModelRoute
 
-**让每一轮对话，都用得起的最便宜模型。**
+**每一轮，都用够用又划算的模型。**
 
-给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 用的智能模型路由与成本监控：
-每次提问先花一次很便宜的判定，决定这一轮该用 `haiku` / `sonnet` / `opus`。一个包、一行 Host 插件、一张配置卡。
+按轮模型路由与实时成本监控，为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 而生。一个包、一张设置卡，不用改配置文件。
 
-[快速开始](#快速开始) · [配置](#配置) · [行为](#行为) · [English](README.md)
+[![npm 版本](https://img.shields.io/npm/v/@ochprince/dsh-model-route?color=3b82f6)](https://www.npmjs.com/package/@ochprince/dsh-model-route)
+[![npm 下载](https://img.shields.io/npm/dm/@ochprince/dsh-model-route?color=3b82f6)](https://www.npmjs.com/package/@ochprince/dsh-model-route)
+[![许可证](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.4.x-4b6bfb.svg)](https://github.com/deepseek-ai/deepseek-harness)
+
+[快速开始](#快速开始) · [成本看板](#成本看板) · [工作原理](#工作原理) · [English](README.md)
+
+<img src="packages/dsh-model-route/docs/assets/hero-zh.png" width="100%" alt="ModelRoute 产品概览：按轮路由与实时成本看板（演示数据）">
 
 </div>
 
 ---
 
-## 它做什么
+## 为什么用 ModelRoute
 
-ModelRoute 只注册**一个** provider 路由，里面只有一个模型 `auto`：
+- **每一轮选对档位。** 判定模型为每个新的用户回合选择 `haiku`、`sonnet` 或 `opus`，把简单工作留在便宜模型上，让难题交给强模型。
+- **省了多少，一眼看见。** 右栏的 **ModelRoute 成本** 页展示实际成本、全 Opus 基准、节省金额、按档位和会话的用量，以及每次判定的依据。
+- **前缀缓存继续有效。** 工具续跑沿用本回合的判定，一轮一个模型，让上游前缀缓存保持命中。
+- **不用额外跑网关。** ModelRoute 在 Harness 内注册一个 provider 路由，再把请求分发到你已有的 provider 路由；端点、密钥和协议仍由 Models 页管理。
+- **一个包，配置都在界面里。** 档位映射、判定端点和 API Key、单价都在插件界面中完成，不需要编辑 `cordis.patch.yml`。
 
+## 成本看板
+
+**ModelRoute 成本** 页把路由变成一个可以核对的数字：实际花了多少、同样的 token 按 Opus 档计要花多少，以及差额来自哪里。
+
+<p align="center">
+  <img src="packages/dsh-model-route/docs/assets/monitor-zh-light.png" width="430" alt="ModelRoute 成本监控：实际成本、全 Opus 基准、按档位和会话的节省（演示数据）">
+</p>
+
+<p align="center"><sub>成本监控界面示意，使用演示数据。<a href="packages/dsh-model-route/docs/assets/monitor-zh-dark.png">深色模式预览</a>。</sub></p>
+
+- **实际成本对比全 Opus 基准**：显示所选时间窗口的节省金额和节省比例。
+- **按档位、按会话拆分**：请求数、token 用量、成本占比和节省比例。
+- **最近判定**：所选档位、判定置信度与理由，以及 `route_tier` 的委派判定记录。
+- **自动或手动单价**：自动模式按内置价格表匹配档位模型；手动模式在同一张设置卡中覆盖单价。
+- **本地、只读**：看板轮询本机 Host 进程，不发送任何遥测数据。
+
+```text
+单次成本 = 输入/1M × 输入单价 + 输出/1M × 输出单价
+         + 缓存读/1M × 缓存读单价 + 缓存写/1M × 输入单价
+节省     = 全 Opus 基准 − 实际成本
 ```
-你的提问 ─► 判定模型（约 1 秒）─► haiku | sonnet | opus ─► 你为该档配置的模型
-```
 
-- 档位由你定：三个档位各自指向你已经在 Harness 里配好的 provider 和模型。
-- 一轮对话一个模型：工具续跑沿用该决策，上游前缀缓存持续命中。
-- 判定只发生在三处：**新的用户回合**、**历史被压缩重建**、**委派子任务**。别处不判。
-- 判定结果就是最终档位：没有隐藏的升档保底或置信度门槛。判定端点不可用时跑 `fallbackTier`（默认 `sonnet`），请求不会因此失败。
+只有同时配置了实际档位单价和 Opus 单价的请求才计入节省；未定价的档位仍显示 token 用量。完整口径见[成本模型](packages/dsh-model-route/README.zh.md#成本口径)。
 
 ## 快速开始
 
-**1. 安装一个 bundle**，在 **插件 → Add plugin** 里填：
+**1. 安装一个 bundle**，在 **Plugins → Add plugin** 中填入：
 
 - npm（推荐）：`@ochprince/dsh-model-route`
 - Git 备用（无需发布）：`github:ochprince/model-route#path:packages/dsh-model-route`
 - 本地路径（仅开发）：`packages/dsh-model-route` 的绝对路径
 
-**2. 映射三个档位**：在 **设置 → 模型 → ModelRoute** 右侧点击「编辑」，为 Opus / Sonnet / Haiku 选择 Harness 里已有的 provider 和模型；填写判定端点和 API Key，点击「应用」统一保存。`provider` 就是 Models 页已有的路由——地址、密钥和协议仍在那边管理。
+**2. 映射三个档位**：打开 **Settings → Models → ModelRoute**，点 **Edit**，为 Opus、Sonnet、Haiku 选择 Harness 里已有的 provider 和模型，填写判定端点和 API Key，点 **Apply**。`provider` 指的就是 Models 页已有的路由，地址、密钥和协议仍在那边管理。
 
-「测试」会用当前表单分别调用判定模型和各档主模型，逐项显示结果，可能产生费用。
+**测试** 会用当前表单里的值，向判定模型和各档主模型发送真实请求，结果分开显示，可能产生 provider 费用。
 
 **3. 指向 `auto`**：把默认模型（或某个会话）设为 provider `model-route`、模型 `auto`。
 
-不需要改 `cordis.patch.yml`。单价默认自动匹配，可在档位下方切换为手动。右栏的 **ModelRoute 成本** 页展示花费、节省和最近判定。
+到这一步就能用了。单价默认按内置价格表自动匹配；需要覆盖时在档位下方选择 **手动**。右栏的 **ModelRoute 成本** 页展示花费、节省和最近判定。
 
-## 行为
+### 在 Discover 中添加 ModelRoute
+
+DeepSeek Harness 默认不带插件索引。先在 **Plugins** 中开启实验性的 **Custom plugin indexes**，再打开 **Discover → Add index source**，填入：
+
+```text
+https://ochprince.github.io/model-route/index.json
+```
+
+该索引列出 ModelRoute 的所有已发布版本，安装的是同一个 npm 包。
+
+## 工作原理
+
+ModelRoute 只注册**一个** provider 路由，里面只有一个模型 `auto`：
+
+```text
+你的提问 ─► 判定模型 ─► haiku | sonnet | opus ─► 你为该档配置的模型
+```
 
 | 场景 | 结果 |
 | --- | --- |
 | 新的用户消息 | 判定一次 |
-| 同一回合内的工具续跑 | 沿用该决策，不判定 |
-| 历史被压缩 / 重建 | 重新判定（旧决策的依据已不存在） |
+| 同一回合内的工具续跑 | 沿用冻结的决策，不再判定 |
+| 历史压缩或重建 | 重新判定，因为旧决策的上下文已不存在 |
 | 委派子任务（`route_tier`） | 按任务本身单独判定 |
-| 判定端点失败 | `fallbackTier`，请求照常完成 |
-| 显式选 `opus`/`sonnet`/`haiku` | 绕过判定 |
+| 判定端点失败 | 使用 `fallbackTier`（默认 `sonnet`），请求照常完成 |
+| 显式选择 `opus` / `sonnet` / `haiku` | 绕过判定 |
 
-Models 页的 ModelRoute 卡片统一管理档位、判定端点、API Key 和单价。右栏看按档位统计的花费、相对「全部用 opus」的节省，以及最近判定记录。判定本身读到什么、依据哪些原则，见 [`docs/judge-prompt.zh.md`](docs/judge-prompt.zh.md)。
-
-## 配置
-
-| 位置 | 修改内容 |
-| --- | --- |
-| **设置 → 模型 → ModelRoute** | 判定模型、密钥、代理、档位映射、自动或手动单价 |
-| `cordis.patch.yml`（可选） | 仅高级默认值：故障转移、判定超时/预算、辅助档位、委派、缓存、访问日志 |
-
-正常安装需要的配置都有默认值。完整字段参考见 [`packages/dsh-model-route/README.zh.md`](packages/dsh-model-route/README.zh.md#高级配置可选)。
+判定结果就是最终档位：没有隐藏的升档保底、置信度门槛或跨轮保持。默认一轮只用一个模型，以保持上游前缀缓存命中。判定模型收到什么、按什么原则判断，见[判定提示词](docs/judge-prompt.zh.md)。
 
 ## 委派路由
 
 把任务交给子智能体之前，主 Agent 可以先问这一档：
 
-```
+```text
 route_tier(task="重构调度层", context="只改 crates/scheduler，保持公开 API")
 → { tier: "opus", provider: "aiapi", model: "glm-5.3", alternatives: [...], usage_hint: "…" }
 ```
 
-返回值可直接传给支持模型选择的 `subagent` 工具。判定读的是任务本身，与当前对话规模无关。
+返回值里的 `provider` / `model` 可直接传给支持模型选择的 `subagent` 工具。它判断的是任务本身，与当前对话的规模无关。
+
+## 配置
+
+| 位置 | 修改内容 |
+| --- | --- |
+| **Settings → Models → ModelRoute** | 判定模型、凭据、代理、档位映射，以及自动或手动单价 |
+| **右栏 → ModelRoute 成本** | 用量、成本、节省、按会话和最近判定视图 |
+| `cordis.patch.yml`（可选） | 仅高级默认值：故障转移、判定超时/预算、辅助档位、委派、缓存、访问日志 |
+
+正常安装需要的配置都有默认值。完整字段参考见[包 README](packages/dsh-model-route/README.zh.md#高级配置可选)。
+
+## 隐私与限制
+
+- API Key 保存在 Harness 凭据服务中，不会回显到页面。
+- ModelRoute 只会请求你配置的判定端点和上游 provider 路由，不增加代理服务，也不发送遥测。
+- 监控只记录本 Host 进程内经过 `model-route` provider 路由的调用；其他 Host 和直连上游的调用不在统计范围内。
+- 看板识别 `opus`、`sonnet`、`haiku` 三个标准档位，自定义档位显示为未识别。
+- 计价按档位使用统一单价；同一档位对应多个上游模型时，请设置加权单价，或有意识地使用故障转移。
 
 ## 环境要求
 
-- DeepSeek Harness（桌面或 Web），且能编辑 profile
-- 三个档位对应的 provider 路由（端点、密钥、协议、模型探测都由 Models 页管理）
-- 一个判定模型端点：TypeSafe System One（`jev`）、StartLux（`startlux`），或任何 OpenAI/Anthropic 兼容的 chat 路由
+- DeepSeek Harness（桌面或 Web），且可以编辑 profile
+- 三个档位对应的 provider 路由（端点、密钥、协议和模型探测都由 Models 页管理）
+- 一个判定端点：TypeSafe System One（`jev`）、StartLux（`startlux`），或任何 OpenAI/Anthropic 兼容的 chat 路由
 
 ## 常见问题
 
@@ -89,8 +139,7 @@ route_tier(task="重构调度层", context="只改 crates/scheduler，保持公�
 不会。一轮只用一个模型，工具续跑沿用决策；历史被压缩时缓存本来就失效，所以才重新判定。
 
 **会不会把该用强模型的活降级掉？**
-判定读的是请求本身而不是对话长度，提示词也明确写了「延续先前工作不是难度证据」。真判错时，
-代价是一次重试——仍然比所有轮都跑 opus 便宜。
+判定读的是请求本身而不是对话长度，提示词也明确写了「延续先前工作不是难度证据」。真判错时，代价是一次重试——仍然比所有轮都跑 opus 便宜。
 
 **必须改配置文件吗？**
 不必。安装、档位映射、判定凭据和单价都能在插件界面里改。YAML 字段留给特殊部署，其他情况保持默认即可。
@@ -98,44 +147,21 @@ route_tier(task="重构调度层", context="只改 crates/scheduler，保持公�
 **必须用 JEV 吗？**
 不必。判定可插拔：JEV、StartLux，或经由已注册 provider 路由的任意 chat 模型。
 
-## DaizongRouter 算法迭代记录
+## 社区与版本
 
-[DaizongRouter](router/README.zh.md) 是独立于上述 Harness 网关的可训练 Python 路由器。
-以下标签标记算法源码快照，不代表软件包版本或提交包版本。当前的
-[评测工具](benchmark/llmrouterbench/README.md) 可以复现全部三版。
-
-- **V3 · 分题型专家** — `daizong-method-v3`（`2be0d34`）。在 V2 的基础上融合字符、
-  全文代码结构和对话意图特征，补充通用估计器遗漏的信号。[专家版报告](benchmark/llmrouterbench/analysis/specialist-estimate.json)
-- **V2 · 相对优势** — `daizong-method-v2`（`e3afb15`）。减去每道题的候选模型平均分，
-  在相同题型内学习哪个模型更占优势。[相对优势报告](benchmark/llmrouterbench/analysis/advantage-estimate.json)
-- **V1 · Ridge + 近邻** — `daizong-method-v1`（`890ea01`）。根据题面和相似训练题，
-  分别预测每个模型的得分与成本。这是默认方案。[基线报告](benchmark/llmrouterbench/analysis/unofficial-estimate.md)
-
-在当前评测工具中分别使用 `--method specialist`、`--method advantage` 或 `--method ridge`。
-[方法说明](router/docs/Method.md) 按相同预算对比五个种子的非官方回放结果，并区分最高准确率和最高节省率。
-
-## 路线图（Roadmap）
-
-以下是开发计划。当前 ModelRoute 仍通过三个固定档位路由，DaizongRouter 独立运行。
-
-- **V4 Universal（优先）**：结合题面特征、模型能力画像和历史表现选模。对训练集未覆盖的模型，
-  通过内置能力库和别名匹配获取画像。对能力未知的模型，支持手动指定画像、可选的本地校准和明确的回退策略。
-- **ModelRoute 内置离线路由**：将 DaizongRouter 作为与 JEV、StartLux 并列的可选方案。
-  随插件提供量化编码器、预训练权重和能力库，离线判定无需 Python 或判定服务 API Key。
-  支持直接配置数量可变的 provider/model 候选列表，不再要求每个模型都映射到
-  `haiku`、`sonnet` 或 `opus`。兼容现有三档配置，保留回合冻结、上下文压缩后重新判定、
-  子任务委派和故障转移机制。
-- **V4 Benchmark**：独立优化固定模型池下的单次调用路由，比较相同预算下的准确率和相同质量门槛下的成本。
-
-这项改造具备分阶段落地的工程可行性：先让已知模型在本地完成选模，再分别留出单个模型、
-整个模型系列和新发布的模型，验证泛化能力。能力画像须独立于测试结果构建。
-还需在动态候选池和真实 Agent 会话中验证选模效果，实测 CPU 延迟和内存占用。
-固定模型池的成绩不能证明路由器能可靠选择未见模型。
+- 从 [npm](https://www.npmjs.com/package/@ochprince/dsh-model-route) 安装，或在 **Plugins → Add plugin** 中添加包名。
+- 在 [GitHub Issues](https://github.com/ochprince/model-route/issues) 或 [Discussions](https://github.com/ochprince/model-route/discussions) 提问、分享配置或反馈问题。
+- 升级差异见 [CHANGELOG.md](packages/dsh-model-route/CHANGELOG.md) 和 [Releases](https://github.com/ochprince/model-route/releases)。
 
 ## 文档
 
 - [判定提示词](docs/judge-prompt.zh.md) — 判定模型收到什么、按什么原则判断、返回什么
 - [设计笔记](docs/design-notes.zh.md) — 取舍与实测依据
+- [包 README](packages/dsh-model-route/README.zh.md) — 完整配置、开发与限制
+
+## 相关研究
+
+[DaizongRouter](router/README.zh.md) 是独立的可训练 Python 路由器，面向成本感知的模型选择。它的[算法迭代与路线图](docs/roadmap.zh.md)以及[评测工具](benchmark/llmrouterbench/README.md)不在 Harness 插件 runtime 内。
 
 ## 许可证
 

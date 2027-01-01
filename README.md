@@ -6,88 +6,126 @@
 
 **Every turn, on the cheapest model that can do it.**
 
-Smart model routing and cost monitoring for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness):
-each request pays for one cheap judgment and then runs on `haiku` / `sonnet` / `opus` as that
-judgment decided. It is one bundle, one Host row, and one settings card.
+Per-turn model routing and live cost monitoring for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). One bundle, one settings card, no config files.
 
-[Quick start](#quick-start) · [Configuration](#configuration) · [Behaviour](#behaviour) · [中文](README.zh.md)
+[![npm version](https://img.shields.io/npm/v/@ochprince/dsh-model-route?color=3b82f6)](https://www.npmjs.com/package/@ochprince/dsh-model-route)
+[![npm downloads](https://img.shields.io/npm/dm/@ochprince/dsh-model-route?color=3b82f6)](https://www.npmjs.com/package/@ochprince/dsh-model-route)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.4.x-4b6bfb.svg)](https://github.com/deepseek-ai/deepseek-harness)
+
+[Quick start](#quick-start) · [Cost dashboard](#see-what-you-saved) · [How it works](#how-it-works) · [中文](README.zh.md)
+
+<img src="packages/dsh-model-route/docs/assets/hero-en.png" width="100%" alt="ModelRoute overview: per-turn routing with a live cost dashboard (illustrative demo data)">
 
 </div>
 
 ---
 
-## What it does
+## Why ModelRoute
 
-ModelRoute registers **one** provider route with a single model, `auto`:
+- **The right tier for every turn.** A lightweight judge chooses `haiku`, `sonnet` or `opus` for each new user turn, so routine work stays on cheap models and hard work reaches strong ones.
+- **Savings you can see.** The right-sidebar **ModelRoute cost** tab shows actual cost, the all-Opus baseline, savings, usage by tier and by session, and the decisions behind them.
+- **Prompt caching stays useful.** Tool continuations reuse the turn's decision. One model per turn keeps the upstream prefix cache warm.
+- **No extra gateway to run.** ModelRoute registers one provider route inside Harness and dispatches to the provider routes you already configured. Provider endpoints, keys and protocols stay in Models.
+- **One bundle, configured in the UI.** Tier mappings, the judge endpoint and API key, and prices live in the plugin UI. No `cordis.patch.yml` edit is required.
 
+## See what you saved
+
+The **ModelRoute cost** tab turns routing into a number you can inspect — actual spend, what the same tokens would cost on your Opus tier, and where the difference comes from.
+
+<p align="center">
+  <img src="packages/dsh-model-route/docs/assets/monitor-en-light.png" width="430" alt="ModelRoute cost monitor showing actual cost, all-Opus baseline, savings by tier and session (illustrative demo data)">
+</p>
+
+<p align="center"><sub>Live cost dashboard with illustrative demo data. <a href="packages/dsh-model-route/docs/assets/monitor-en-dark.png">Dark-mode preview</a>.</sub></p>
+
+- **Actual cost vs all-Opus baseline**, with the savings amount and rate for the selected time window.
+- **Breakdown by tier and session**: requests, token usage, cost share and savings rate.
+- **Recent decisions**: the tier chosen, judge confidence and reason, and delegation judgments from `route_tier`.
+- **Automatic or manual prices**: automatic mode matches tier models against the bundled catalog; manual prices override it in the same settings card.
+- **Local and read-only**: the dashboard polls the local Host process and never sends telemetry.
+
+```text
+call cost = input/1M × input price + output/1M × output price
+          + cacheRead/1M × cache-read price + cacheWrite/1M × input price
+savings   = all-Opus baseline − actual cost
 ```
-your request ─► judge model (~1s) ─► haiku | sonnet | opus ─► the model you mapped to that tier
-```
 
-- You own the tiers: each one points at a provider route and model already configured in Harness.
-- One model per turn: tool continuations reuse the decision, so the upstream prefix cache stays warm.
-- Judgment happens in exactly three places: **a new user turn**, **a rebuilt (compacted) history**,
-  and **delegation**. Nowhere else.
-- The verdict is final — no hidden escalation floor, no confidence gate. If the judge endpoint is
-  unavailable the turn runs on `fallbackTier` (default `sonnet`) rather than failing.
+Only requests with both an actual tier price and an Opus price count toward savings; unpriced tiers still show their token usage. See the [cost model](packages/dsh-model-route/README.md#cost-model) for details.
 
 ## Quick start
 
 **1. Install one bundle** from **Plugins → Add plugin**:
 
 - npm (recommended): `@ochprince/dsh-model-route`
-- Git fallback (no publish step needed): `github:ochprince/model-route#path:packages/dsh-model-route`
+- Git fallback (no publish step): `github:ochprince/model-route#path:packages/dsh-model-route`
 - local checkout (development only): an absolute path to `packages/dsh-model-route`
 
-**2. Map the three tiers** in **Settings → Models → ModelRoute**. Click **Edit**, pick any provider and model
-already configured in Harness, fill the judge endpoint and API key, and press **Apply**. Provider
-names refer to existing Models-page routes — endpoints, keys and protocols stay there.
+**2. Map the three tiers** in **Settings → Models → ModelRoute**. Click **Edit**, choose any provider and model already configured in Harness, fill in the judge endpoint and API key, and press **Apply**. Provider names refer to existing Models-page routes — endpoints, keys and protocols stay there.
 
 **Test** sends real requests to the judge and each configured primary model using the current draft. Results appear separately. Provider charges may apply.
 
 **3. Point the default model** (or one session) at provider `model-route`, model `auto`.
 
-No `cordis.patch.yml` edit is needed. Prices follow the bundled catalog by default.
-Select **Manual** below the tiers to override them. The **ModelRoute cost** tab in the right
-sidebar shows spend, savings and recent decisions.
+That is enough. Prices follow the bundled catalog by default; choose **Manual** under the tiers to override them. The **ModelRoute cost** tab in the right sidebar shows spend, savings and recent decisions.
 
-## Behaviour
+### Add ModelRoute to Discover
+
+DeepSeek Harness ships no default plugin index. Enable **Custom plugin indexes** under **Plugins**, open **Discover → Add index source**, and enter:
+
+```text
+https://ochprince.github.io/model-route/index.json
+```
+
+The index lists every published ModelRoute version and installs the same npm package.
+
+## How it works
+
+ModelRoute registers **one** provider route with a single model, `auto`:
+
+```text
+your request ─► judge model ─► haiku | sonnet | opus ─► the model you mapped to that tier
+```
 
 | Situation | Result |
 | --- | --- |
 | New user message | judged once |
-| Tool continuations in the same turn | the frozen decision; no judgment |
-| Compacted / rebuilt history | judged again (the old decision's context is gone) |
+| Tool continuations in the same turn | reuse the frozen decision; no judgment |
+| Compacted / rebuilt history | judged again, because the old decision's context is gone |
 | Delegated task (`route_tier`) | judged on the task itself |
-| Judge endpoint failure | `fallbackTier`; the request still completes |
-| An explicit `opus`/`sonnet`/`haiku` | bypasses judgment |
+| Judge endpoint failure | `fallbackTier` (default `sonnet`); the request still completes |
+| Explicit `opus` / `sonnet` / `haiku` | bypasses the judge |
 
-The Models-page ModelRoute card edits tiers, the judge endpoint, the API key and prices.
-The right sidebar shows spend per tier, savings against an all-opus
-baseline, and recent decisions. What the judge is given and how it decides:
-[`docs/judge-prompt.md`](docs/judge-prompt.md).
+The verdict is final: there is no hidden escalation floor, confidence gate or cross-turn hold. One model per turn is the default because it keeps the upstream prefix cache warm. What the judge is given and how it decides is documented in the [judge prompt](docs/judge-prompt.md).
+
+## Delegation routing
+
+Before handing a task to a subagent, the main agent can ask which tier it needs:
+
+```text
+route_tier(task="refactor the scheduler", context="crates/scheduler only, keep the public API")
+→ { tier: "opus", provider: "aiapi", model: "glm-5.3", alternatives: [...], usage_hint: "…" }
+```
+
+The returned `provider` / `model` can be passed to a `subagent` tool that supports model selection. It judges the task, not the size of the current conversation.
 
 ## Configuration
 
 | Where | What |
 | --- | --- |
 | **Settings → Models → ModelRoute** | Judge, credentials, proxy, tier mappings and automatic or manual prices |
-| `cordis.patch.yml` (optional) | advanced defaults only: failover, judge timeouts/budget, auxiliary tiers, delegation, cache, access log |
+| **Right sidebar → ModelRoute cost** | Usage, cost, savings, per-session and recent decision views |
+| `cordis.patch.yml` (optional) | Advanced defaults only: failover, judge timeouts/budget, auxiliary tiers, delegation, cache, access log |
 
-Everything that a normal install needs has a working default. The complete field reference is in
-[`packages/dsh-model-route/README.md`](packages/dsh-model-route/README.md#advanced-configuration-optional).
+Everything a normal install needs has a working default. The complete field reference is in the [package README](packages/dsh-model-route/README.md#advanced-configuration-optional).
 
-## Delegation routing
+## Privacy and limits
 
-Before handing a task to a subagent, the main agent can ask which tier it needs:
-
-```
-route_tier(task="refactor the scheduler", context="crates/scheduler only, keep the public API")
-→ { tier: "opus", provider: "aiapi", model: "glm-5.3", alternatives: [...], usage_hint: "…" }
-```
-
-The returned `provider` / `model` can be passed straight to a `subagent` tool that supports model
-selection. It judges the task, not the size of the current conversation.
+- API keys are stored in the Harness credential service and are never echoed back to the page.
+- ModelRoute calls only the judge endpoint and the upstream provider routes you configure. It adds no proxy service and no telemetry.
+- The monitor records only calls made in this Host process through the `model-route` provider route; other Hosts and direct provider calls are outside its view.
+- The dashboard recognizes the three standard tiers (`opus`, `sonnet`, `haiku`). Custom tier names show as unrecognized.
+- Pricing is a flat rate per tier. When several upstream models share one tier, set a blended tier price or use fallbacks deliberately.
 
 ## Requirements
 
@@ -98,7 +136,7 @@ selection. It judges the task, not the size of the current conversation.
 ## FAQ
 
 **Does it break prompt caching?**
-No. One model per turn, and tool continuations reuse the decision. A compacted history already
+No. One model per turn, and tool continuations reuse the decision. A compacted history has already
 lost its cache, which is why that case is judged again.
 
 **Will it downgrade work that needed a strong model?**
@@ -114,55 +152,21 @@ The YAML fields remain for advanced deployments and keep their defaults otherwis
 No. Judgment is pluggable: JEV, StartLux, or any chat model reached through a registered provider
 route.
 
-## DaizongRouter method history
+## Community and releases
 
-[DaizongRouter](router/README.md) is a trainable Python router, separate from the
-Harness gateway above. The tags below identify algorithm snapshots, not package
-releases or submission archives. The current [benchmark runner](benchmark/llmrouterbench/README.md)
-can reproduce all three methods.
-
-- **V3 · Format specialists** — `daizong-method-v3` (`2be0d34`). Blend the V2
-  estimate with character, full-context code and dialogue features to capture
-  signals the general estimator misses. [Specialist report](benchmark/llmrouterbench/analysis/specialist-estimate.json)
-- **V2 · Relative advantage** — `daizong-method-v2` (`e3afb15`). Subtract each
-  question's mean score so the router learns which model has an edge within
-  a prompt format. [Advantage report](benchmark/llmrouterbench/analysis/advantage-estimate.json)
-- **V1 · Ridge + neighbours** — `daizong-method-v1` (`890ea01`). Predict each
-  model's score and cost from the prompt and similar training questions.
-  This is the default. [Baseline report](benchmark/llmrouterbench/analysis/unofficial-estimate.md)
-
-Use `--method specialist`, `--method advantage` or `--method ridge` in the
-current runner. The [method notes](router/docs/Method.md) compare the unofficial
-five-seed results at a common budget and distinguish peak accuracy from cost savings.
-
-## Roadmap
-
-The following work is planned. ModelRoute currently routes through three fixed
-tiers, and DaizongRouter runs separately.
-
-- **V4 Universal (priority).** Combine prompt features with model capability
-  profiles and observed performance. Use a bundled catalog and aliases for
-  models absent from training. For unknown models, offer manual profiles,
-  optional local calibration and an explicit fallback.
-- **Offline routing in ModelRoute.** Offer DaizongRouter alongside JEV and
-  StartLux. Bundle a quantized encoder, trained weights and the catalog so
-  routing needs neither Python nor a judge API key. Let users configure a
-  variable list of provider/model pairs instead of mapping every model to
-  `haiku`, `sonnet` or `opus`. Preserve existing tier configurations, turn
-  freezing, re-evaluation after compaction, delegation and failover.
-- **V4 Benchmark.** Keep a separate single-call track for fixed model pools.
-  Compare accuracy at the same budget and cost at the same quality threshold.
-
-The integration is feasible in stages: first support known models locally,
-then validate generalization to unseen models, families and newer releases.
-Test changing candidate pools and real agent sessions, measure CPU latency and
-memory, and build capability profiles independently of held-out results.
-Fixed-pool scores alone cannot establish performance on unseen models.
+- Install from [npm](https://www.npmjs.com/package/@ochprince/dsh-model-route) or add the package in **Plugins → Add plugin**.
+- Ask questions, share a setup or report a problem in [GitHub Issues](https://github.com/ochprince/model-route/issues) or [Discussions](https://github.com/ochprince/model-route/discussions).
+- Read [CHANGELOG.md](packages/dsh-model-route/CHANGELOG.md) and the [releases](https://github.com/ochprince/model-route/releases) for upgrades.
 
 ## Documentation
 
 - [Judge prompt](docs/judge-prompt.md) — what the judge receives, how it decides, what it returns
-- [Design notes](docs/design-notes.md) — the trade-offs and the measurements behind them
+- [Design notes](docs/design-notes.md) — trade-offs and the measurements behind them
+- [Package README](packages/dsh-model-route/README.md) — full configuration, development and limits
+
+## Related research
+
+[DaizongRouter](router/README.md) is a separate, trainable Python router for cost-aware model selection. Its [method history and roadmap](docs/roadmap.md) and the [benchmark runner](benchmark/llmrouterbench/README.md) live outside the Harness plugin.
 
 ## License
 

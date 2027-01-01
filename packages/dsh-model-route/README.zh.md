@@ -8,6 +8,10 @@
 
 ModelRoute 只注册一个 provider 路由（`model-route`），里面只有一个模型 `auto`。每个新的用户回合由判定模型从 `haiku` / `sonnet` / `opus` 中选一档，再转发到你为该档映射的 provider 和模型。同一个包还提供可选的委派选模工具（`route_tier`）、Models 页的模型与单价配置卡，以及右栏的成本看板。只需要安装一个包、配置一行 Host 插件。
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ochprince/model-route/main/packages/dsh-model-route/docs/assets/hero-zh.png" width="100%" alt="ModelRoute 产品概览：按轮路由与实时成本看板（演示数据）">
+</p>
+
 ## 快速开始
 
 1. 在 **插件 → Add plugin** 安装本包：
@@ -20,6 +24,8 @@ ModelRoute 只注册一个 provider 路由（`model-route`），里面只有一�
 「测试」会用当前表单分别调用判定模型和各档主模型，逐项显示结果，可能产生费用。
 
 单价默认自动匹配，可在档位下方切换为手动。不需要修改 `cordis.patch.yml`。
+
+也可以在 **插件 → Discover → Add index source** 中添加 ModelRoute 索引（需先开启实验性的 **Custom plugin indexes**）：`https://ochprince.github.io/model-route/index.json`。
 
 ## 配置放在哪里
 

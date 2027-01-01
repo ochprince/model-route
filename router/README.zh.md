@@ -107,7 +107,7 @@ print(selected[0])
   设为 `score_alpha=18.0` 即对应 `local` 预设。
 - **V1 · `ridge`**（默认）：`RouterHyperparameters()` 融合各模型的 Ridge 回归结果和相似题目的观测值。
 
-详见[源码标签及报告](../README.zh.md#daizongrouter-算法迭代记录)和[评测说明](docs/Method.md)。
+详见[源码标签及报告](../docs/roadmap.zh.md#daizongrouter-算法迭代记录)和[评测说明](docs/Method.md)。
 算法版本号与 Python 包版本号相互独立。
 
 ## 核心 API
