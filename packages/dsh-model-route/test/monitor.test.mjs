@@ -264,6 +264,26 @@ await check("session rankings default to newest and follow the requested metric"
 	assert.deepEqual(ranked("calls"), ["frequent", "latest", "specialist", "saver"]);
 });
 
+await check("session pages grow in tens while the total keeps the full window", () => {
+	const now = Date.UTC(2027, 0, 2, 12, 0, 0);
+	const records = Array.from({ length: 25 }, (_, index) => ({
+		at: now - (index + 1) * 1_000,
+		sessionId: `s${String(index).padStart(2, "0")}`,
+		tier: "haiku",
+		usage: { inputTokens: 1_000_000 },
+	}));
+	const page = (limit) => aggregateRecords(records, PRICES, "all", now, "time", limit);
+	const first = page();
+	assert.equal(first.sessions.length, 10);
+	assert.equal(first.totals.sessions, 25);
+	assert.equal(first.sessions[0].sessionId, "s00");
+	assert.equal(first.sessions[9].sessionId, "s09");
+	assert.equal(page(20).sessions.length, 20);
+	assert.equal(page(20).sessions[19].sessionId, "s19");
+	assert.equal(page(30).sessions.length, 25);
+	assert.equal(page(30).sessions[24].sessionId, "s24");
+});
+
 await check("unpriced tiers never fabricate a cost or savings", () => {
 	const now = Date.now();
 	const records = [{
@@ -483,6 +503,68 @@ await check("delegation judgments are listed separately with their task", () => 
 	assert.equal(rows[0].fallback, true);
 	assert.equal(rows[1].task, "写一个脚本");
 	assert.equal(rows[1].fallback, false);
+});
+
+await check("snapshots page sessions, recent routes and delegations over the full history", () => {
+	const now = Date.UTC(2027, 0, 2, 12, 0, 0);
+	const tiers = {
+		opus: { provider: "aiapi", model: "glm-5.3", fallbacks: [] },
+		sonnet: { provider: "aiapi", model: "deepseek-v4-pro", fallbacks: [] },
+		haiku: { provider: "aiapi", model: "deepseek-v4-flash", fallbacks: [] },
+	};
+	const routes = Array.from({ length: 15 }, (_, index) => {
+		const sessionId = `id${String(index).padStart(6, "0")}`;
+		const at = now - (index + 1) * 10_000;
+		return {
+			decision: {
+				kind: "route", at, sessionId, turnKey: `turn-${index}`, alias: "auto", tier: "haiku",
+				source: "judge", preview: `task ${index}`, confidence: 0.9, judgeMs: 10,
+			},
+			record: {
+				v: 1, at: at + 1_000, sessionId: `s-${sessionId}`, tier: "haiku",
+				usage: { inputTokens: 1_000 }, finish: "ok",
+			},
+		};
+	});
+	const delegations = Array.from({ length: 25 }, (_, index) => ({
+		kind: "delegate", at: now - (index + 1) * 1_000, task: `subtask ${index}`,
+		tier: "haiku", provider: "aiapi", model: "deepseek-v4-flash", source: "judge", confidence: 0.9,
+	}));
+	const zero = {
+		opus: { input: 0, output: 0, cacheRead: 0 },
+		sonnet: { input: 0, output: 0, cacheRead: 0 },
+		haiku: { input: 0, output: 0, cacheRead: 0 },
+	};
+	const snapshot = (sessionLimit, recentLimit, delegationLimit) => buildSnapshot({
+		cfg: () => ({ currency: "USD", persist: false, prices: zero, autoPrices: true }),
+		store: { records: () => routes.map((route) => route.record) },
+		gateway: {
+			get: () => ({
+				found: true, package: "@ochprince/dsh-model-route", route: "model-route", tiers,
+				tierMap: buildTierMap(tiers), judge: { family: "jev", model: null }, log: { enabled: false, path: "" },
+			}),
+		},
+		range: "all",
+		configFile: null,
+		settings: { prices: zero, autoPrices: true },
+		decisions: [...routes.map((route) => route.decision), ...delegations],
+		sessionLimit, recentLimit, delegationLimit,
+	});
+	const first = snapshot(10, 10, 10);
+	assert.equal(first.sessions.length, 10);
+	assert.equal(first.totals.sessions, 15);
+	assert.equal(first.recent.length, 10);
+	assert.equal(first.recentTotal, 15);
+	assert.equal(first.recent[0].preview, "task 0");
+	assert.equal(first.delegations.length, 10);
+	assert.equal(first.delegationTotal, 25);
+	assert.equal(first.delegations[0].task, "subtask 0");
+	const second = snapshot(20, 20, 20);
+	assert.equal(second.sessions.length, 15);
+	assert.equal(second.recent.length, 15);
+	assert.equal(second.delegations.length, 20);
+	assert.equal(second.delegationTotal, 25);
+	assert.equal(snapshot(30, 30, 30).delegations.length, 25);
 });
 
 await check("delegation judgments never explain an ordinary model call", () => {

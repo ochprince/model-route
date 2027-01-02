@@ -693,10 +693,10 @@ const { buildPlan, getPath } = exports;
 	const missing = render({});
 	assert.equal(missing("tgm-saved")[0].text, "—");
 	assert.equal(missing("tgm-coverage").length, 1);
-	const sort = priced("tgm-sort-select")[0];
-	assert.equal(sort.value, "time");
-	assert.deepEqual(sort.children.map((option) => option.props.value), ["time", "cost", "savings", "calls"]);
-	assert.match(priced("tgm-sort")[0].text, /排序.*时间（最新）.*实际成本（最高）.*节省金额（最高）.*调用次数（最多）/);
+	const pills = priced("tgm-sort-pill");
+	assert.deepEqual(pills.map((pill) => pill.text), ["按时间", "按花费", "按节省金额", "按调用次数"]);
+	assert.deepEqual(pills.map((pill) => pill["aria-pressed"]), [true, false, false, false]);
+	assert.match(priced("tgm-sort")[0].text, /排序.*按时间.*按花费.*按节省金额.*按调用次数/);
 	ok("dashboard shows comparable costs, missing prices and session ranking controls");
 }
 

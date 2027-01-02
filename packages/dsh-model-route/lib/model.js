@@ -263,10 +263,13 @@ function emptySession(sessionId) {
  * re-price history rather than leave stale arithmetic behind.
  * Session rankings sort the full window before applying the display cap.
  */
-export function aggregateRecords(records, rawPrices, range = "all", now = Date.now(), sessionSort = "time") {
+export function aggregateRecords(records, rawPrices, range = "all", now = Date.now(), sessionSort = "time", sessionLimit = 10) {
 	const prices = normalizePrices(rawPrices);
 	const window = normalizeRange(range);
 	const sessionOrder = normalizeSessionSort(sessionSort);
+	const limit = Number.isFinite(Number(sessionLimit)) && Number(sessionLimit) >= 1
+		? Math.floor(Number(sessionLimit))
+		: 10;
 	const since = rangeSince(window, now);
 	const byTier = new Map(TIERS.map((tier) => [tier, emptyAggregate()]));
 	const unknown = emptyAggregate();
@@ -330,7 +333,7 @@ export function aggregateRecords(records, rawPrices, range = "all", now = Date.n
 			if (byRequests !== 0) return byRequests;
 			return String(left.sessionId).localeCompare(String(right.sessionId));
 		})
-		.slice(0, 12);
+		.slice(0, limit);
 
 	return {
 		range: window,
@@ -660,7 +663,7 @@ export function judgeFromDecision(decision, judge) {
 
 
 /** Group completed calls by their routing decision; one row per judge/route. */
-export function buildRecentRoutes(records, decisions, prices, judgeInfo, since, limit) {
+export function buildRecentRoutes(records, decisions, prices, judgeInfo, since, limit = Infinity) {
 	// Old route records predate `turnKey`; if exactly one newer record exists
 	// for the same prompt, that stable key is the right bucket for them too.
 	const turnKeyByPreview = new Map();
@@ -807,7 +810,7 @@ export function buildRecentRoutes(records, decisions, prices, judgeInfo, since, 
  * Delegation-time judgments (the route_tier tool), newest first. They carry no
  * usage of their own: the child's calls appear as ordinary records once it runs.
  */
-export function buildRecentDelegations(decisions, since, limit) {
+export function buildRecentDelegations(decisions, since, limit = Infinity) {
 	return decisions
 		.filter((decision) => decision?.kind === "delegate")
 		.filter((decision) => !Number.isFinite(Number(decision.at)) || Number(decision.at) >= since)

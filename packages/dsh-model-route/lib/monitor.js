@@ -40,8 +40,14 @@ const GATEWAY_PACKAGE = "@ochprince/dsh-model-route";
 const SNAPSHOT_PATH = "/model-route-monitor/snapshot";
 const PREVIEW_PATH = "/model-route-monitor/preview";
 const FILE_MAX_BYTES = 8 * 1024 * 1024;
-const RECENT_LIMIT = 24;
 const GATEWAY_CACHE_MS = 2500;
+const ACTIVITY_PAGE_SIZE = 10;
+
+/** Positive page limits; malformed or missing values use the ten-row default. */
+function activityLimit(value) {
+	const limit = Number(value);
+	return Number.isFinite(limit) && limit >= 1 ? Math.floor(limit) : ACTIVITY_PAGE_SIZE;
+}
 
 /**
  * Resolve the `{baseURL, api, apiKeyEnv}` of one provider route from the pi-ai
@@ -523,17 +529,24 @@ window.__ModuleLoader__ = { load(entry) { const module = { exports: {} }; const 
 }
 
 /** Build one poll response from current records and prices. */
-function buildSnapshot({ cfg, store, gateway, range, configFile, settings, decisions = [], pending = null, sessionSort = "time" }) {
+function buildSnapshot({
+	cfg, store, gateway, range, configFile, settings, decisions = [], pending = null,
+	sessionSort = "time", sessionLimit = ACTIVITY_PAGE_SIZE,
+	recentLimit = ACTIVITY_PAGE_SIZE, delegationLimit = ACTIVITY_PAGE_SIZE,
+}) {
 	const generatedAt = Date.now();
 	const facts = gateway.get();
 	const effective = effectiveTierPrices(facts.tiers, settings.prices, settings.autoPrices, BUNDLED_PRICES.table, BUNDLED_PRICES.fallback);
+	const sessionPage = activityLimit(sessionLimit);
+	const recentPage = activityLimit(recentLimit);
+	const delegationPage = activityLimit(delegationLimit);
 	// A provider/model shared by several tiers resolves to no single tier, so
 	// the call's own tier stays empty. Fill it from the routing decision before
 	// pricing the call; otherwise those calls never become comparable.
 	const records = attributeRecordTiers(store.records(), decisions);
-	const data = aggregateRecords(records, effective.prices, range, generatedAt, sessionSort);
-	const recent = buildRecentRoutes(records, decisions, data.prices, facts.judge, data.since, RECENT_LIMIT);
-	const delegations = buildRecentDelegations(decisions, data.since, RECENT_LIMIT);
+	const data = aggregateRecords(records, effective.prices, range, generatedAt, sessionSort, sessionPage);
+	const recentAll = buildRecentRoutes(records, decisions, data.prices, facts.judge, data.since);
+	const delegationsAll = buildRecentDelegations(decisions, data.since);
 	return {
 		ok: true,
 		version: 1,
@@ -559,8 +572,10 @@ function buildSnapshot({ cfg, store, gateway, range, configFile, settings, decis
 		tiers: data.tiers,
 		sessionSort: data.sessionSort,
 		sessions: data.sessions,
-		recent,
-		delegations,
+		recent: recentAll.slice(0, recentPage),
+		recentTotal: recentAll.length,
+		delegations: delegationsAll.slice(0, delegationPage),
+		delegationTotal: delegationsAll.length,
 		backend: {
 			persisted: cfg().persist,
 			retainedRecords: store.records().length,
@@ -725,10 +740,13 @@ function apply(ctx, config) {
 					}
 					const range = normalizeRange(url.searchParams.get("range") ?? "all");
 					const sessionSort = normalizeSessionSort(url.searchParams.get("sessionSort"));
+					const sessionLimit = activityLimit(url.searchParams.get("sessionLimit"));
+					const recentLimit = activityLimit(url.searchParams.get("recentLimit"));
+					const delegationLimit = activityLimit(url.searchParams.get("delegationLimit"));
 					const decisions = await decisionReader.get();
 					respondJson(res, 200, buildSnapshot({
 						cfg, store, gateway, range, configFile: null,
-						sessionSort,
+						sessionSort, sessionLimit, recentLimit, delegationLimit,
 						settings: liveMonitorSettings(ctx, cfg),
 						decisions,
 						pending: observer.liveCalls(),
