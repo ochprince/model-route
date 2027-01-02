@@ -661,6 +661,7 @@ const { buildPlan, getPath } = exports;
 {
 	const { aggregateRecords } = await import("../lib/model.js");
 	const record = { at: Date.now(), sessionId: "demo", tier: "sonnet", usage: { inputTokens: 1_000_000 } };
+	const longTitle = "Investigate why a long session title should remain available in full on hover";
 	const render = (prices) => {
 		const data = { ...aggregateRecords([record], prices), currency: "USD" };
 		const elements = [];
@@ -676,7 +677,10 @@ const { buildPlan, getPath } = exports;
 		const original = reactStub.useState;
 		reactStub.useState = (value) => value?.loading === true ? [{ data }, () => {}] : original(value);
 		try {
-			walk(exports.MonitorBody({ t: (key) => exports.zh[key] }));
+			walk(exports.MonitorBody({
+				t: (key) => exports.zh[key],
+				useSessions: (selector) => selector({ byId: { demo: { title: longTitle } } }),
+			}));
 		} finally {
 			reactStub.useState = original;
 		}
@@ -687,6 +691,11 @@ const { buildPlan, getPath } = exports;
 	assert.equal(priced("tgm-tier").length, 3);
 	assert.match(priced("tgm-dial")[0].text, /80[.]0%/);
 	assert.match(priced("tgm-comparison")[0].text, /实际成本.*2[.]00.*全用 Opus.*10[.]00/);
+	const sessionTitle = priced("tgm-row-title")[0];
+	assert.equal(sessionTitle.text, longTitle);
+	assert.equal(sessionTitle.title, longTitle);
+	assert.doesNotMatch(priced("tgm-row-cost")[0].text, /%/);
+	assert.match(priced("tgm-row-cost")[0].text, /节省.*8[.]00/);
 	const loss = render({ opus: { input: 1 }, sonnet: { input: 2 } });
 	assert.equal(loss("tgm-summary")[0]["data-negative"], true);
 	assert.match(loss("tgm-dial")[0].text, /-100[.]0%/);

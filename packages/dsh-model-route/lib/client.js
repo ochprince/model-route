@@ -1448,10 +1448,11 @@ window.__ModuleLoader__.load({
 .tgm-row{display:flex;align-items:center;gap:12px;padding:11px 4px;min-width:0;border-bottom:var(--tgm-hair)}
 .tgm-rank{font:12px var(--tgm-mono);color:var(--tgm-muted)}
 .tgm-row-main{flex:1;min-width:0}
-.tgm-row-title{font-weight:500;overflow-wrap:anywhere}
+.tgm-row-title{font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tgm-row-sub{display:flex;align-items:center;gap:3px 8px;flex-wrap:wrap;font-size:11px;color:var(--tgm-muted);margin-top:3px}
 .tgm-row-cost{text-align:right;display:grid;gap:3px;max-width:44%;overflow-wrap:anywhere}
 .tgm-row-cost span{font-size:11px;color:var(--tgm-muted)}
+.tgm-row-cost span[data-negative=true]{color:var(--dsw-alias-state-error-primary)}
 
 .tgm-banner{display:flex;align-items:flex-start;gap:9px;border:var(--tgm-hair);border-radius:10px;padding:12px 14px;font-size:12.5px;line-height:19px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-1)}
 .tgm-banner[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 32%,var(--dsw-alias-border-l2))}
@@ -1971,11 +1972,12 @@ window.__ModuleLoader__.load({
 		//#region sessions + recent
 		function SessionRowView({ row, t, currency, title, rank }) {
 			const tiers = Object.entries(row.tiers ?? {}).sort((left, right) => right[1] - left[1]);
-			const display = typeof title === "string" && title.trim() !== "" ? title : shortSession(row.sessionId);
+			const hasTitle = typeof title === "string" && title.trim() !== "";
+			const display = hasTitle ? title : shortSession(row.sessionId);
 			return h("div", { className: "tgm-row" },
 				h("span", { className: "tgm-rank" }, String(rank).padStart(2, "0")),
 				h("div", { className: "tgm-row-main" },
-					h("div", { className: "tgm-row-title", title: row.sessionId }, display),
+					h("div", { className: "tgm-row-title", title: hasTitle ? title : undefined }, display),
 					h("div", { className: "tgm-row-sub" },
 						h("span", null, t("calls", { n: row.requests.toLocaleString() })),
 						tiers.length > 0 ? h("span", { className: "tgm-dots" }, tiers.map(([tier, count]) => h("i", {
@@ -1986,7 +1988,8 @@ window.__ModuleLoader__.load({
 						h("span", null, timeAgo(row.lastAt ?? Date.now())))),
 				h("div", { className: "tgm-row-cost" },
 					h("b", null, row.pricedRequests > 0 ? money(row.cost, currency) : "—"),
-					h("span", null, row.comparableRequests > 0 ? `${percent(row.savingsRate)} ${t("savingShort")}` : t("noPrice"))));
+					h("span", { "data-negative": row.savings < 0 ? "true" : undefined },
+						row.comparableRequests > 0 ? `${t("savingShort")} ${money(row.savings, currency)}` : t("noPrice"))));
 		}
 
 		function SessionRowWithTitle(props) {
