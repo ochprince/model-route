@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Features
+
+- Sort the cost monitor's session ranking by newest, highest actual cost, highest savings or most calls; newest is the default.
+
 ## [0.4.4] - 2027-01-01
 
 ### Documentation

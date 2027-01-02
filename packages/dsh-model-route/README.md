@@ -71,6 +71,8 @@ savings    = all-Opus baseline − actual cost
 
 Tiers with no configured price contribute tokens but no cost or savings. Only requests with both an actual and an Opus price are counted in the economics; the sidebar shows that coverage. Failover candidates still count under the tier that requested them, so give a tier a blended price when its upstream models differ a lot.
 
+Sessions are ranked across the full selected window. Choose newest, actual cost, savings or call count; newest is the default.
+
 ### Prices
 
 **Auto** (default) resolves each tier's current provider/model against the bundled price catalog. **Manual** shows one row per tier for input, output and cache-read prices in USD per million tokens. **Apply** saves the model selections and prices together. Manual values survive an Auto round-trip.
