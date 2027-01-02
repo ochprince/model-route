@@ -73,6 +73,8 @@ Tiers with no configured price contribute tokens but no cost or savings. Only re
 
 Sessions are ranked across the full selected window. Use the pills to sort by time, cost, savings or calls; time is the default. Session, recent-decision and delegation lists load ten rows at a time, with More loading the next ten until the full history is shown.
 
+Session rows show actual cost and saved amount. Long titles stay on one line with an ellipsis, and hovering reveals the full title.
+
 ### Prices
 
 **Auto** (default) resolves each tier's current provider/model against the bundled price catalog. **Manual** shows one row per tier for input, output and cache-read prices in USD per million tokens. **Apply** saves the model selections and prices together. Manual values survive an Auto round-trip.
