@@ -25,7 +25,7 @@ import {
 	rangeSince,
 	resolveTier,
 } from "../lib/model.js";
-import { buildSnapshot, createSessionTitleReader } from "../lib/monitor.js";
+import { buildSnapshot } from "../lib/monitor.js";
 
 const usage = (input, output, cacheRead, cacheWrite) => ({ input, output, cacheRead, cacheWrite });
 
@@ -565,46 +565,6 @@ await check("snapshots page sessions, recent routes and delegations over the ful
 	assert.equal(second.delegations.length, 20);
 	assert.equal(second.delegationTotal, 25);
 	assert.equal(snapshot(30, 30, 30).delegations.length, 25);
-});
-
-await check("fallback session titles recover their complete source message", async () => {
-	const full = "请分析完整需求，并把这一条很长的会话标题从源头恢复出来，不要在四十字节处截断。";
-	const reads = [];
-	let eventReads = 0;
-	const query = {
-		async readTitleSnapshot(id) {
-			reads.push(id);
-			if (id === "missing") throw new Error("not found");
-			if (id === "unreadable") {
-				return { session: {}, title: { title: "截断的回退标题", messageSeqs: [7], source: { kind: "fallback" } } };
-			}
-			if (id === "fallback") {
-				return { session: {}, title: { title: "请分析完整需求，并把这一条", messageSeqs: [9], source: { kind: "fallback" } } };
-			}
-			return { session: {}, title: { title: "模型生成的标题", messageSeqs: [12], source: { kind: "provider" } } };
-		},
-		async readEvent({ sessionId, seq }) {
-			eventReads += 1;
-			if (sessionId === "unreadable") throw new Error("event unavailable");
-			assert.equal(sessionId, "fallback");
-			assert.equal(seq, 9);
-			return {
-				target: {
-					type: "user/message",
-					data: { content: [{ type: "text", text: `  ${full}\n第二行\u001b[31m` }] },
-				},
-			};
-		},
-	};
-	const reader = createSessionTitleReader({ get: (key) => key === "sessionQuery" ? query : undefined }, {});
-	const titles = await reader(["fallback", "provider", "unreadable", "missing"]);
-	assert.equal(titles.fallback, `${full} 第二行`);
-	assert.equal(titles.provider, "模型生成的标题");
-	assert.equal(titles.unreadable, "截断的回退标题");
-	assert.equal("missing" in titles, false);
-	assert.equal(eventReads, 2, "only fallback titles read their source message");
-	await reader(["fallback"]);
-	assert.equal(reads.filter((id) => id === "fallback").length, 1, "resolved titles are cached");
 });
 
 await check("delegation judgments never explain an ordinary model call", () => {

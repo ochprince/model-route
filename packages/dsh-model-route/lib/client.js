@@ -1993,8 +1993,7 @@ window.__ModuleLoader__.load({
 		}
 
 		function SessionRowWithTitle(props) {
-			const stored = props.useSessions((sessions) => sessions.byId[props.row.sessionId]?.title);
-			const title = props.sessionTitles?.[props.row.sessionId] ?? stored;
+			const title = props.useSessions((sessions) => sessions.byId[props.row.sessionId]?.title);
 			return h(SessionRowView, { ...props, title });
 		}
 
@@ -2106,10 +2105,7 @@ window.__ModuleLoader__.load({
 				: view === "delegations" ? h(DelegationList, { rows, t })
 				: h("div", { className: "tgm-list" }, rows.map((row, index) =>
 					view === "bySession"
-						? h(SessionRow, {
-							key: row.sessionId, rank: index + 1, row, t, currency: data.currency,
-							useSessions, sessionTitles: data.sessionTitles,
-						})
+						? h(SessionRow, { key: row.sessionId, rank: index + 1, row, t, currency: data.currency, useSessions })
 						: h(RecentRoute, { key: `${row.at}-${row.sessionId}-${row.turn}`, row, t, currency: data.currency }))),
 				rows.length < total && h("button", {
 					type: "button", className: "tgm-section-action", "data-model-route-load-more": view,

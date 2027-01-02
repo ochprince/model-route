@@ -73,7 +73,7 @@ Tiers with no configured price contribute tokens but no cost or savings. Only re
 
 Sessions are ranked across the full selected window. Use the pills to sort by time, cost, savings or calls; time is the default. Session, recent-decision and delegation lists load ten rows at a time, with More loading the next ten until the full history is shown.
 
-Session rows show actual cost and saved amount. Long titles stay on one line with an ellipsis, and hovering reveals the full title. When DSH stored a fallback title as a bounded prefix of the first prompt, the monitor reads the source message through the Host session query service and uses its complete normalized text; provider-generated titles are shown as stored.
+Session rows show actual cost and saved amount. Long titles stay on one line with an ellipsis, and hovering reveals the full title.
 
 ### Prices
 

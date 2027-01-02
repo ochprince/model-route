@@ -10,7 +10,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Sort sessions by time, cost, savings or calls with compact pills, and page session, recent-decision and delegation lists ten rows at a time until all are shown.
 - Show each session's saved amount instead of its savings rate; long titles truncate with an ellipsis and expose the full title on hover.
-- Resolve truncated fallback session titles from their complete source messages through the Host session query service.
 
 ## [0.4.4] - 2027-01-01
 

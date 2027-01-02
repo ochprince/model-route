@@ -42,100 +42,11 @@ const PREVIEW_PATH = "/model-route-monitor/preview";
 const FILE_MAX_BYTES = 8 * 1024 * 1024;
 const GATEWAY_CACHE_MS = 2500;
 const ACTIVITY_PAGE_SIZE = 10;
-const SESSION_TITLE_CACHE_MS = 30_000;
-const SESSION_TITLE_CACHE_MAX = 500;
-const TITLE_OSC_SEQUENCE = /(?:\u001B\]|\u009D)(?:(?!\u0007|\u001B\\)[\s\S])*(?:\u0007|\u001B\\|$)/gu;
-const TITLE_CSI_SEQUENCE = /(?:\u001B\[|\u009B)[0-?]*[ -/]*[@-~]/gu;
-const TITLE_ESC_SEQUENCE = /\u001B[@-_]/gu;
-const TITLE_CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/gu;
 
 /** Positive page limits; malformed or missing values use the ten-row default. */
 function activityLimit(value) {
 	const limit = Number(value);
 	return Number.isFinite(limit) && limit >= 1 ? Math.floor(limit) : ACTIVITY_PAGE_SIZE;
-}
-
-/** One terminal-safe single-line title, or null when nothing useful remains. */
-function cleanDisplayTitle(value) {
-	if (typeof value !== "string") return null;
-	const title = value
-		.replace(TITLE_OSC_SEQUENCE, "")
-		.replace(TITLE_CSI_SEQUENCE, "")
-		.replace(TITLE_ESC_SEQUENCE, "")
-		.replace(TITLE_CONTROL, "")
-		.replace(/\s+/gu, " ")
-		.trim();
-	return title === "" ? null : title;
-}
-
-/** Full human text from one logged user message. */
-function titleFromUserEvent(event) {
-	if (event?.type !== "user/message") return null;
-	const content = event.data?.content;
-	if (typeof content === "string") return cleanDisplayTitle(content);
-	if (!Array.isArray(content)) return null;
-	return cleanDisplayTitle(content
-		.filter((block) => block?.type === "text" && typeof block.text === "string")
-		.map((block) => block.text)
-		.join(" "));
-}
-
-/**
- * Resolve complete display titles for the visible session rows.
- *
- * DSH stores provider titles with an 80-byte cap and first-prompt fallback
- * titles with a 40-byte cap. Those caps are below the session log: a fallback
- * title is only a prefix of its source user message, so read that source
- * message through the Host query service instead of displaying the cut string.
- */
-function createSessionTitleReader(ctx, logger) {
-	const cache = new Map();
-	const read = async (sessionIds) => {
-		let query;
-		try {
-			query = ctx.get("sessionQuery");
-		} catch {
-			return {};
-		}
-		if (query === undefined || query === null || typeof query.readTitleSnapshot !== "function") return {};
-		const now = Date.now();
-		for (const [id, entry] of cache) {
-			if (now - entry.at >= SESSION_TITLE_CACHE_MS) cache.delete(id);
-		}
-		const ids = [...new Set((sessionIds ?? []).filter((id) => typeof id === "string" && id !== ""))];
-		const entries = await Promise.all(ids.map(async (id) => {
-			const cached = cache.get(id);
-			if (cached !== undefined) return [id, cached.title];
-			let title = null;
-			try {
-				const observation = await query.readTitleSnapshot(id);
-				const snapshot = observation?.title;
-				title = cleanDisplayTitle(snapshot?.title);
-				if (title !== null && snapshot?.source?.kind === "fallback" && typeof query.readEvent === "function") {
-					for (const seq of Array.isArray(snapshot.messageSeqs) ? snapshot.messageSeqs : []) {
-						try {
-							const event = await query.readEvent({ sessionId: id, seq });
-							const fullTitle = titleFromUserEvent(event?.target);
-							if (fullTitle !== null) {
-								title = fullTitle;
-								break;
-							}
-						} catch {
-							// Keep the stored title if this single source event is unreadable.
-						}
-					}
-				}
-			} catch (error) {
-				logger?.debug?.(`model-route-monitor: cannot read the full title for ${id}: ${String(error?.message ?? error)}`);
-			}
-			cache.delete(id);
-			cache.set(id, { at: Date.now(), title });
-			if (cache.size > SESSION_TITLE_CACHE_MAX) cache.delete(cache.keys().next().value);
-			return [id, title];
-		}));
-		return Object.fromEntries(entries.filter(([, title]) => title !== null));
-	};
-	return read;
 }
 
 /**
@@ -787,7 +698,6 @@ function apply(ctx, config) {
 	const store = createRecordStore(cfg, logger);
 	const decisionReader = createDecisionReader(ctx, gateway, logger);
 	const observer = createObserver({ cfg, gateway, store });
-	const readSessionTitles = createSessionTitleReader(ctx, logger);
 
 	ctx.on("llm/stream", observer);
 	ctx.on("settings/document-updated", () => {
@@ -834,15 +744,13 @@ function apply(ctx, config) {
 					const recentLimit = activityLimit(url.searchParams.get("recentLimit"));
 					const delegationLimit = activityLimit(url.searchParams.get("delegationLimit"));
 					const decisions = await decisionReader.get();
-					const snapshot = buildSnapshot({
+					respondJson(res, 200, buildSnapshot({
 						cfg, store, gateway, range, configFile: null,
 						sessionSort, sessionLimit, recentLimit, delegationLimit,
 						settings: liveMonitorSettings(ctx, cfg),
 						decisions,
 						pending: observer.liveCalls(),
-					});
-					snapshot.sessionTitles = await readSessionTitles(snapshot.sessions.map((row) => row.sessionId));
-					respondJson(res, 200, snapshot);
+					}));
 				} catch (error) {
 					respondJson(res, 500, {
 						ok: false,
@@ -875,7 +783,4 @@ function apply(ctx, config) {
 	});
 }
 
-export {
-	apply as monitorApply, readConfig, readTiers, readRecord, buildSnapshot,
-	createSessionTitleReader, SNAPSHOT_PATH, PREVIEW_PATH,
-};
+export { apply as monitorApply, readConfig, readTiers, readRecord, buildSnapshot, SNAPSHOT_PATH, PREVIEW_PATH };

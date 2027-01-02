@@ -661,13 +661,9 @@ const { buildPlan, getPath } = exports;
 {
 	const { aggregateRecords } = await import("../lib/model.js");
 	const record = { at: Date.now(), sessionId: "demo", tier: "sonnet", usage: { inputTokens: 1_000_000 } };
-	const storedTitle = "Package 安装配置与分散问题优化";
 	const longTitle = "Investigate why a long session title should remain available in full on hover";
-	const render = (prices, sessionTitles) => {
-		const data = {
-			...aggregateRecords([record], prices), currency: "USD",
-			...(sessionTitles === undefined ? {} : { sessionTitles }),
-		};
+	const render = (prices) => {
+		const data = { ...aggregateRecords([record], prices), currency: "USD" };
 		const elements = [];
 		const walk = (node) => {
 			if (Array.isArray(node)) return node.map(walk).join("");
@@ -683,15 +679,14 @@ const { buildPlan, getPath } = exports;
 		try {
 			walk(exports.MonitorBody({
 				t: (key) => exports.zh[key],
-				useSessions: (selector) => selector({ byId: { demo: { title: storedTitle } } }),
+				useSessions: (selector) => selector({ byId: { demo: { title: longTitle } } }),
 			}));
 		} finally {
 			reactStub.useState = original;
 		}
 		return (name) => elements.filter((el) => el.className?.split(" ").includes(name));
 	};
-	const prices = { opus: { input: 10 }, sonnet: { input: 2 } };
-	const priced = render(prices, { demo: longTitle });
+	const priced = render({ opus: { input: 10 }, sonnet: { input: 2 } });
 	assert.equal(priced("tgm-bar").length, 1);
 	assert.equal(priced("tgm-tier").length, 3);
 	assert.match(priced("tgm-dial")[0].text, /80[.]0%/);
@@ -699,7 +694,6 @@ const { buildPlan, getPath } = exports;
 	const sessionTitle = priced("tgm-row-title")[0];
 	assert.equal(sessionTitle.text, longTitle);
 	assert.equal(sessionTitle.title, longTitle);
-	assert.equal(render(prices)("tgm-row-title")[0].text, storedTitle);
 	assert.doesNotMatch(priced("tgm-row-cost")[0].text, /%/);
 	assert.match(priced("tgm-row-cost")[0].text, /节省.*8[.]00/);
 	const loss = render({ opus: { input: 1 }, sonnet: { input: 2 } });
