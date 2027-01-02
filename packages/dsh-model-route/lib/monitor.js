@@ -28,6 +28,7 @@ import {
 	matchDecisionForRecord,
 	normalizePrices,
 	normalizeRange,
+	normalizeSessionSort,
 	normalizeTier,
 	normalizeUsage,
 	resolveModelPrice,
@@ -522,7 +523,7 @@ window.__ModuleLoader__ = { load(entry) { const module = { exports: {} }; const 
 }
 
 /** Build one poll response from current records and prices. */
-function buildSnapshot({ cfg, store, gateway, range, configFile, settings, decisions = [], pending = null }) {
+function buildSnapshot({ cfg, store, gateway, range, configFile, settings, decisions = [], pending = null, sessionSort = "time" }) {
 	const generatedAt = Date.now();
 	const facts = gateway.get();
 	const effective = effectiveTierPrices(facts.tiers, settings.prices, settings.autoPrices, BUNDLED_PRICES.table, BUNDLED_PRICES.fallback);
@@ -530,7 +531,7 @@ function buildSnapshot({ cfg, store, gateway, range, configFile, settings, decis
 	// the call's own tier stays empty. Fill it from the routing decision before
 	// pricing the call; otherwise those calls never become comparable.
 	const records = attributeRecordTiers(store.records(), decisions);
-	const data = aggregateRecords(records, effective.prices, range, generatedAt);
+	const data = aggregateRecords(records, effective.prices, range, generatedAt, sessionSort);
 	const recent = buildRecentRoutes(records, decisions, data.prices, facts.judge, data.since, RECENT_LIMIT);
 	const delegations = buildRecentDelegations(decisions, data.since, RECENT_LIMIT);
 	return {
@@ -556,6 +557,7 @@ function buildSnapshot({ cfg, store, gateway, range, configFile, settings, decis
 		configFile: configFile ?? null,
 		totals: data.totals,
 		tiers: data.tiers,
+		sessionSort: data.sessionSort,
 		sessions: data.sessions,
 		recent,
 		delegations,
@@ -722,9 +724,11 @@ function apply(ctx, config) {
 						return;
 					}
 					const range = normalizeRange(url.searchParams.get("range") ?? "all");
+					const sessionSort = normalizeSessionSort(url.searchParams.get("sessionSort"));
 					const decisions = await decisionReader.get();
 					respondJson(res, 200, buildSnapshot({
 						cfg, store, gateway, range, configFile: null,
+						sessionSort,
 						settings: liveMonitorSettings(ctx, cfg),
 						decisions,
 						pending: observer.liveCalls(),

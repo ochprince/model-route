@@ -1106,6 +1106,7 @@ window.__ModuleLoader__.load({
 		const SNAPSHOT_URL = "/model-route-monitor/snapshot";
 		const TIERS = ["opus", "sonnet", "haiku"];
 		const RANGES = ["1h", "1d", "7d", "all"];
+		const SESSION_SORTS = ["time", "cost", "savings", "calls"];
 		//#endregion
 
 		//#region copy
@@ -1124,6 +1125,11 @@ window.__ModuleLoader__.load({
 			"range.7d": "7 天",
 			"range.all": "全部",
 			"rangeLabel": "时间范围",
+			"sortBy": "排序",
+			"sort.time": "时间（最新）",
+			"sort.cost": "实际成本（最高）",
+			"sort.savings": "节省金额（最高）",
+			"sort.calls": "调用次数（最多）",
 			"requests": "请求",
 			"sessions": "会话",
 			"cacheHit": "缓存命中",
@@ -1242,6 +1248,11 @@ window.__ModuleLoader__.load({
 			"range.7d": "7 days",
 			"range.all": "All",
 			"rangeLabel": "Time range",
+			"sortBy": "Sort by",
+			"sort.time": "Time (newest)",
+			"sort.cost": "Actual cost (highest)",
+			"sort.savings": "Savings (highest)",
+			"sort.calls": "Calls (most)",
 			"requests": "Requests",
 			"sessions": "Sessions",
 			"cacheHit": "Cache hit",
@@ -1426,6 +1437,9 @@ window.__ModuleLoader__.load({
 .tgm-views{gap:5px 20px;border-bottom:var(--tgm-hair)}
 .tgm-views button{padding:8px 0;color:var(--tgm-muted);font-size:14px;font-weight:550}
 .tgm-views button[aria-pressed=true]{box-shadow:inset 0 -2px var(--tgm-blue);color:var(--dsw-alias-label-primary);font-weight:650}
+.tgm-sort{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 4px 2px;color:var(--tgm-muted);font-size:11px}
+.tgm-sort select{min-width:0;max-width:78%;padding:5px 8px;border:var(--tgm-hair);border-radius:6px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:11px;cursor:pointer}
+.tgm-sort select:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .tgm-root .tgm-section-action{display:block;margin:6px auto;padding:5px 12px;color:var(--tgm-blue);font-size:12px}
 .tgm-blank{padding:30px;text-align:center;color:var(--tgm-muted)}
 .tgm-row{display:flex;align-items:center;gap:12px;padding:11px 4px;min-width:0;border-bottom:var(--tgm-hair)}
@@ -1696,7 +1710,7 @@ window.__ModuleLoader__.load({
 			return mapping.provider ? `${mapping.provider}/${mapping.model}` : mapping.model;
 		}
 
-		function useSnapshot(range, tick) {
+		function useSnapshot(range, tick, sessionSort) {
 			const [state, setState] = React.useState({ data: null, error: null, loading: true });
 			React.useEffect(() => {
 				let alive = true;
@@ -1707,7 +1721,7 @@ window.__ModuleLoader__.load({
 					inFlight = true;
 					controller = new AbortController();
 					try {
-						const response = await fetch(`${SNAPSHOT_URL}?range=${encodeURIComponent(range)}`, {
+						const response = await fetch(`${SNAPSHOT_URL}?range=${encodeURIComponent(range)}&sessionSort=${encodeURIComponent(sessionSort)}`, {
 							method: "GET",
 							headers: { accept: "application/json" },
 							cache: "no-store",
@@ -1736,8 +1750,10 @@ window.__ModuleLoader__.load({
 					clearInterval(timer);
 					controller?.abort();
 				};
-			}, [range, tick]);
-			return state.data && state.data.range !== range ? { ...state, data: null, loading: !state.error } : state;
+			}, [range, tick, sessionSort]);
+			return state.data && (state.data.range !== range || (state.data.sessionSort ?? "time") !== sessionSort)
+				? { ...state, data: null, loading: !state.error }
+				: state;
 		}
 
 		//#endregion
@@ -2048,7 +2064,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 
-		function Activity({ data, t, useSessions }) {
+		function Activity({ data, t, useSessions, sessionSort, onSessionSort }) {
 			const [selected, setSelected] = React.useState(data.totals.requests ? "bySession" : "delegations");
 			const [expanded, setExpanded] = React.useState(false);
 			const sessions = data.sessions ?? [];
@@ -2065,6 +2081,16 @@ window.__ModuleLoader__.load({
 						type: "button", key, "aria-pressed": view === key,
 						onClick: () => { setSelected(key); setExpanded(false); },
 					}, t(key)))),
+				view === "bySession" && rows.length > 0 ? h("label", { className: "tgm-sort" },
+					h("span", null, t("sortBy")),
+					h("select", {
+						className: "tgm-sort-select",
+						value: sessionSort,
+						onChange: (event) => {
+							onSessionSort(event.currentTarget.value);
+							setExpanded(false);
+						},
+					}, SESSION_SORTS.map((key) => h("option", { key, value: key }, t(`sort.${key}`))))) : null,
 				!rows.length ? h("div", { className: "tgm-blank" }, t(view === "recent" ? "noRecentDecisions" : "noSessions"))
 				: view === "delegations" ? h(DelegationList, { rows: visible, t })
 				: h("div", { className: "tgm-list" }, visible.map((row, index) =>
@@ -2081,8 +2107,9 @@ window.__ModuleLoader__.load({
 		function MonitorBody(props) {
 			const { t, useSessions } = props;
 			const [range, setRange] = React.useState("all");
+			const [sessionSort, setSessionSort] = React.useState("time");
 			const [tick, setTick] = React.useState(0);
-			const { data, error, loading } = useSnapshot(range, tick);
+			const { data, error, loading } = useSnapshot(range, tick, sessionSort);
 			const totals = data?.totals;
 			const lastAt = totals?.lastAt;
 			return h("div", {
@@ -2121,8 +2148,8 @@ window.__ModuleLoader__.load({
 				data && totals?.requests > 0 ? h(Fragment, null,
 					h(CostSummary, { totals, t, currency: data.currency }),
 					h(TierBreakdown, { data, t }),
-					h(Activity, { key: range, data, t, useSessions }))
-					: data?.delegations?.length ? h(Activity, { key: range, data, t, useSessions }) : null));
+					h(Activity, { key: range, data, t, useSessions, sessionSort, onSessionSort: setSessionSort }))
+					: data?.delegations?.length ? h(Activity, { key: range, data, t, useSessions, sessionSort, onSessionSort: setSessionSort }) : null));
 		}
 		//#endregion
 

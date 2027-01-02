@@ -9,6 +9,14 @@
 /** The three tier names the gateway exposes. */
 export const TIERS = ["opus", "sonnet", "haiku"];
 
+/** Session rankings the monitor can request from a snapshot. */
+export const SESSION_SORTS = ["time", "cost", "savings", "calls"];
+
+/** Unknown ordering values fall back to the default, newest first. */
+export function normalizeSessionSort(value) {
+	return SESSION_SORTS.includes(value) ? value : "time";
+}
+
 /** A zero price means "not configured", not "free". */
 export const DEFAULT_PRICES = Object.freeze({
 	opus: Object.freeze({ input: 0, output: 0, cacheRead: 0 }),
@@ -253,10 +261,12 @@ function emptySession(sessionId) {
  *
  * Costs are deliberately not stored on records: changing a unit price must
  * re-price history rather than leave stale arithmetic behind.
+ * Session rankings sort the full window before applying the display cap.
  */
-export function aggregateRecords(records, rawPrices, range = "all", now = Date.now()) {
+export function aggregateRecords(records, rawPrices, range = "all", now = Date.now(), sessionSort = "time") {
 	const prices = normalizePrices(rawPrices);
 	const window = normalizeRange(range);
+	const sessionOrder = normalizeSessionSort(sessionSort);
 	const since = rangeSince(window, now);
 	const byTier = new Map(TIERS.map((tier) => [tier, emptyAggregate()]));
 	const unknown = emptyAggregate();
@@ -307,11 +317,18 @@ export function aggregateRecords(records, rawPrices, range = "all", now = Date.n
 	const sessionRows = [...sessions.values()]
 		.map((session) => finishAggregate(session))
 		.sort((left, right) => {
+			const primary = sessionOrder === "cost" ? (right.cost ?? 0) - (left.cost ?? 0)
+				: sessionOrder === "savings" ? (right.savings ?? 0) - (left.savings ?? 0)
+				: sessionOrder === "calls" ? right.requests - left.requests
+				: (right.lastAt ?? 0) - (left.lastAt ?? 0);
+			if (primary !== 0) return primary;
+			const byTime = (right.lastAt ?? 0) - (left.lastAt ?? 0);
+			if (byTime !== 0) return byTime;
 			const byCost = (right.cost ?? 0) - (left.cost ?? 0);
 			if (byCost !== 0) return byCost;
 			const byRequests = right.requests - left.requests;
 			if (byRequests !== 0) return byRequests;
-			return (right.lastAt ?? 0) - (left.lastAt ?? 0);
+			return String(left.sessionId).localeCompare(String(right.sessionId));
 		})
 		.slice(0, 12);
 
@@ -322,6 +339,7 @@ export function aggregateRecords(records, rawPrices, range = "all", now = Date.n
 		prices,
 		totals,
 		tiers,
+		sessionSort: sessionOrder,
 		sessions: sessionRows,
 	};
 }

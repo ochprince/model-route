@@ -14,6 +14,7 @@ import {
 	effectiveTierPrices,
 	normalizePrices,
 	normalizeRange,
+	normalizeSessionSort,
 	modelPriceCandidates,
 	normalizeTier,
 	normalizeUsage,
@@ -239,6 +240,28 @@ await check("aggregation filters by window and re-prices current history", () =>
 	assert.equal(data.tiers.find((row) => row.tier === "sonnet").share, 0.5);
 	assert.equal(data.sessions[0].sessionId, "s1");
 	assert.equal(data.tiers.find((row) => row.tier === "sonnet").models[0].requests, 1);
+});
+
+await check("session rankings default to newest and follow the requested metric", () => {
+	const now = Date.UTC(2027, 0, 2, 12, 0, 0);
+	const records = [
+		{ at: now - 1_000, sessionId: "latest", tier: "haiku", usage: { inputTokens: 1_000_000 } },
+		{ at: now - 20_000, sessionId: "specialist", tier: "opus", usage: { inputTokens: 21_000_000 } },
+		{ at: now - 30_000, sessionId: "saver", tier: "haiku", usage: { inputTokens: 6_000_000 } },
+		{ at: now - 40_000, sessionId: "frequent", tier: "sonnet", usage: { inputTokens: 1_000_000 } },
+		{ at: now - 41_000, sessionId: "frequent", tier: "sonnet", usage: { inputTokens: 1_000_000 } },
+		{ at: now - 42_000, sessionId: "frequent", tier: "sonnet", usage: { inputTokens: 1_000_000 } },
+	];
+	const ranked = (sort) => aggregateRecords(records, PRICES, "all", now, sort).sessions.map((row) => row.sessionId);
+	const newest = ["latest", "specialist", "saver", "frequent"];
+	assert.deepEqual(ranked(), newest);
+	assert.deepEqual(ranked("time"), newest);
+	assert.equal(aggregateRecords(records, PRICES, "all", now).sessionSort, "time");
+	assert.equal(aggregateRecords(records, PRICES, "all", now, "unknown").sessionSort, "time");
+	assert.equal(normalizeSessionSort(undefined), "time");
+	assert.deepEqual(ranked("cost"), ["specialist", "saver", "frequent", "latest"]);
+	assert.deepEqual(ranked("savings"), ["saver", "frequent", "latest", "specialist"]);
+	assert.deepEqual(ranked("calls"), ["frequent", "latest", "specialist", "saver"]);
 });
 
 await check("unpriced tiers never fabricate a cost or savings", () => {

@@ -693,7 +693,11 @@ const { buildPlan, getPath } = exports;
 	const missing = render({});
 	assert.equal(missing("tgm-saved")[0].text, "—");
 	assert.equal(missing("tgm-coverage").length, 1);
-	ok("dashboard shows a shared tier bar, comparable costs, losses and missing prices");
+	const sort = priced("tgm-sort-select")[0];
+	assert.equal(sort.value, "time");
+	assert.deepEqual(sort.children.map((option) => option.props.value), ["time", "cost", "savings", "calls"]);
+	assert.match(priced("tgm-sort")[0].text, /排序.*时间（最新）.*实际成本（最高）.*节省金额（最高）.*调用次数（最多）/);
+	ok("dashboard shows comparable costs, missing prices and session ranking controls");
 }
 
 console.log(`client-panel: ${checks} checks passed`);
