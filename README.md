@@ -40,7 +40,7 @@ The **ModelRoute cost** tab turns routing into a number you can inspect — actu
 <p align="center"><sub>Demo animation with illustrative data. <a href="packages/dsh-model-route/docs/assets/monitor-en-light.webp">Static light screenshot</a> · <a href="packages/dsh-model-route/docs/assets/monitor-en-dark.webp">Dark mode</a>.</sub></p>
 
 - **Actual cost vs all-Opus baseline**, with the savings amount and rate for the selected time window.
-- **Breakdown by tier and session**: requests, token usage, cost share and savings rate; sort sessions by newest, actual cost, savings or call count.
+- **Breakdown by tier and session**: requests, token usage, cost share and savings rate. Sort sessions by time, cost, savings or calls; activity lists load ten items at a time.
 - **Recent decisions**: the tier chosen, judge confidence and reason, and delegation judgments from `route_tier`.
 - **Automatic or manual prices**: automatic mode matches tier models against the bundled catalog; manual prices override it in the same settings card.
 - **Local and read-only**: the dashboard polls the local Host process and never sends telemetry.
